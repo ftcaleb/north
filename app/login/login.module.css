@@ -1,0 +1,16 @@
+.wrap { min-height: 100svh; display: grid; place-items: center; padding: var(--gutter); }
+.card { width: min(420px, 100%); padding: 40px 36px; display: flex; flex-direction: column; gap: 10px; }
+.mark { opacity: 0.9; margin-bottom: 8px; filter: drop-shadow(0 6px 20px rgba(0,0,0,.5)); }
+.title { font-size: 44px; line-height: 0.95; letter-spacing: -0.05em; }
+.title span { margin-left: 6px; font-size: 1.1em; }
+.label { margin-top: 22px; color: var(--fog); font-size: var(--ui-size-sm); }
+.input {
+  height: var(--touch); border-radius: var(--radius-pill); padding: 0 18px;
+  background: rgba(14, 15, 18, 0.55); border: var(--glass-border); outline: none;
+}
+.input:focus-visible { outline: 2px solid var(--light); }
+.error { color: var(--down); margin: 4px 0 0; font-size: var(--ui-size-sm); }
+.button {
+  margin-top: 18px; height: var(--touch); border-radius: var(--radius-pill); border: 0; cursor: pointer;
+  background: var(--light); color: var(--abyss); font-weight: 500; letter-spacing: -0.01em;
+}

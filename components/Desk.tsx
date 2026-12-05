@@ -1,0 +1,419 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Stats } from "@/lib/stats";
+import type { Source } from "@/lib/sources/types";
+import type { MetaData } from "@/lib/sources/meta";
+import type { Lead } from "@/lib/sources/leads";
+import type { SpeedRun } from "@/lib/sources/speed";
+import type { SearchData } from "@/lib/sources/search";
+import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart } from "./bits";
+import s from "./desk.module.css";
+
+type Sources = { meta: Source<MetaData>; leads: Source<Lead[]>; speed: Source<SpeedRun[]>; search: Source<SearchData> };
+
+const RANGES = [
+  { n: 1, label: "today" },
+  { n: 7, label: "7 days" },
+  { n: 30, label: "30 days" },
+  { n: 90, label: "90 days" },
+];
+
+const SOURCE_NAMES: Record<string, string> = {
+  "facebook.com": "Facebook",
+  facebook: "Facebook",
+  "instagram.com": "Instagram",
+  instagram: "Instagram",
+  "linkedin.com": "LinkedIn",
+  linkedin: "LinkedIn",
+  "x.com": "X",
+  x: "X",
+  "tiktok.com": "TikTok",
+  tiktok: "TikTok",
+  google: "Google search",
+  "bing.com": "Bing",
+  direct: "Direct / apps",
+  threads: "Threads",
+};
+const srcName = (k: string) => SOURCE_NAMES[k] || k;
+
+export function Desk() {
+  const [range, setRange] = useState(7);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [sources, setSources] = useState<Sources | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [pulse, setPulse] = useState(0);
+  const lastEvent = useRef(0);
+
+  const loadStats = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/stats?range=${range}`, { cache: "no-store" });
+      if (r.status === 401) return location.assign("/login");
+      const j: Stats = await r.json();
+      const newest = j.feed[0]?.at || 0;
+      if (lastEvent.current && newest > lastEvent.current) setPulse((p) => p + 1);
+      lastEvent.current = newest;
+      setStats(j);
+    } catch {
+      /* keep the last good numbers */
+    }
+  }, [range]);
+
+  const loadSources = useCallback(async () => {
+    try {
+      const r = await fetch("/api/sources", { cache: "no-store" });
+      if (r.ok) setSources(await r.json());
+    } catch {
+      /* keep the last good data */
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStats();
+    const id = setInterval(() => document.visibilityState === "visible" && loadStats(), 5000);
+    return () => clearInterval(id);
+  }, [loadStats]);
+
+  useEffect(() => {
+    loadSources();
+    const id = setInterval(() => document.visibilityState === "visible" && loadSources(), 5 * 60_000);
+    return () => clearInterval(id);
+  }, [loadSources]);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const lastBrief = useMemo(() => stats?.feed.find((e) => e.t === "brief"), [stats]);
+  const rangeLabel = RANGES.find((r) => r.n === range)?.label || "";
+
+  return (
+    <main className={s.page}>
+      <header className={s.top}>
+        <div className={s.brand}>
+          <img src="/mark.svg" alt="" width={30} height={30} />
+          <span>
+            north<span className="serif"> desk.</span>
+          </span>
+        </div>
+        <nav className={`glass ${s.ranges}`} aria-label="time range">
+          {RANGES.map((r) => (
+            <button key={r.n} className={range === r.n ? s.rangeOn : s.range} onClick={() => setRange(r.n)} aria-pressed={range === r.n}>
+              {r.label}
+            </button>
+          ))}
+        </nav>
+        <form method="post" action="/api/logout">
+          <button className={s.ghost}>sign out</button>
+        </form>
+      </header>
+
+      {stats && !stats.ok && <p className={`glass ${s.banner}`}>{stats.reason}</p>}
+
+      {/* Now strip */}
+      <section className={s.now}>
+        <div className={`glass ${s.stat}`}>
+          <span className={s.statLabel}>
+            <i key={pulse} className={s.pulse} aria-hidden /> on the site now
+          </span>
+          <span className={s.statBig}>
+            <Count value={stats?.liveNow ?? 0} />
+          </span>
+          <span className="muted">active in the last 5 minutes</span>
+        </div>
+        <div className={`glass ${s.stat}`}>
+          <span className={s.statLabel}>visits today</span>
+          <span className={s.statBig}>
+            <Count value={stats?.today.pv ?? 0} />
+          </span>
+          {stats && <Delta now={stats.today.pv} before={stats.yesterday.pv} />}
+        </div>
+        <div className={`glass ${s.stat}`}>
+          <span className={s.statLabel}>visitors · {rangeLabel}</span>
+          <span className={s.statBig}>
+            <Count value={stats?.total.uv ?? 0} />
+          </span>
+          <span className="muted">
+            <Count value={stats?.total.pv ?? 0} /> visits
+          </span>
+        </div>
+        <div className={`glass ${s.stat}`}>
+          <span className={s.statLabel}>enquiries · {rangeLabel}</span>
+          <span className={s.statBig}>
+            <Count value={stats?.total.briefs ?? 0} />
+          </span>
+          <span className="muted">{lastBrief ? `last one ${ago(lastBrief.at, now)} · ${srcName(lastBrief.source)}` : "none tracked yet in this range"}</span>
+        </div>
+      </section>
+
+      <div className={s.grid}>
+        <Card title="traffic" className={s.span8} hint="visits = page views; visitors = different people per day (counted with a daily-changing anonymous key)">
+          {stats && stats.series.length ? <LineChart points={stats.series} /> : <p className={s.empty}>waiting for the first visit…</p>}
+        </Card>
+
+        <Card title="live" className={`${s.span4} ${s.feedCard}`} aside={<span className={s.liveDot}>live</span>}>
+          {!stats?.feed.length ? (
+            <p className={s.empty}>new visits appear here within seconds.</p>
+          ) : (
+            <ol className={s.feed}>
+              {stats.feed.slice(0, 18).map((e) => (
+                <li key={`${e.at}-${e.v}-${e.path}`} className={e.t === "brief" ? s.feedBrief : s.feedRow}>
+                  <span className={s.feedFlag} title={countryName(e.country)}>
+                    {flag(e.country)}
+                  </span>
+                  <span className={s.feedMain}>
+                    <strong>{e.t === "brief" ? "enquiry sent" : e.path}</strong>
+                    <span className="muted">
+                      {srcName(e.source)}
+                      {e.camp ? ` · ${e.camp}` : ""} · {e.dev}
+                      {e.city ? ` · ${e.city}` : ""}
+                    </span>
+                  </span>
+                  <time className={`${s.feedTime} num`}>{ago(e.at, now)}</time>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+
+        <Card title="where visits come from" className={s.span4} hint="UTM source if the link had one, otherwise the site that sent them. Enquiries counted by the same source.">
+          <BarList rows={stats?.sources || []} empty="no visits in this range yet" label={srcName} />
+        </Card>
+        <Card title="campaigns (post links)" className={s.span4} hint="utm_campaign from the tracked links in your post captions, with the enquiries that followed">
+          <BarList rows={stats?.campaigns || []} empty="no tracked post links clicked in this range" />
+        </Card>
+        <Card title="pages" className={s.span4}>
+          <BarList rows={stats?.pages || []} empty="no page views in this range" />
+        </Card>
+
+        <PostsCard src={sources?.meta} campaigns={stats?.campaigns || []} />
+
+        <LeadsCard src={sources?.leads} />
+
+        <Card title="countries" className={s.span4}>
+          <BarList rows={stats?.countries || []} empty="—" label={(k) => `${flag(k)} ${countryName(k)}`} />
+        </Card>
+        <Card title="devices" className={s.span4}>
+          <BarList rows={stats?.devices || []} empty="—" />
+        </Card>
+        <Card title="browsers & apps" className={s.span4} hint="in-app means they opened the link inside Instagram, Facebook, LinkedIn or TikTok">
+          <BarList rows={stats?.browsers || []} empty="—" />
+        </Card>
+
+        <SearchCard src={sources?.search} />
+        <SpeedCard src={sources?.speed} />
+        <Connections stats={stats} sources={sources} />
+      </div>
+
+      <footer className={s.foot}>
+        <span className="muted">
+          updated {stats ? ago(stats.now, now) : "…"} · visits refresh every 5 s, outside sources every 5 min · no cookies or IP addresses are stored for visitors
+        </span>
+      </footer>
+    </main>
+  );
+}
+
+function Status({ src }: { src?: Source<unknown> }) {
+  if (!src) return <span className={s.chipWait}>loading</span>;
+  if (src.status === "live") return <span className={s.chipLive}>live</span>;
+  if (src.status === "needs-setup") return <span className={s.chipWait}>needs setup</span>;
+  return <span className={s.chipErr}>error</span>;
+}
+
+function SetupNote({ src }: { src?: Source<unknown> }) {
+  if (!src || src.status === "live") return null;
+  return <p className={s.note}>{src.note}</p>;
+}
+
+function PostsCard({ src, campaigns }: { src?: Source<MetaData>; campaigns: { key: string; n: number; briefs?: number }[] }) {
+  const clicks = new Map(campaigns.map((c) => [c.key, c]));
+  const posts = src?.data?.posts || [];
+  return (
+    <Card title="posts that work" className={s.span12} aside={<Status src={src} />} hint="Instagram & Facebook numbers from Meta; site visits and enquiries matched by the post's utm_campaign">
+      <SetupNote src={src} />
+      {src?.status === "live" && !posts.length && <p className={s.empty}>no posts found on the account.</p>}
+      {posts.length > 0 && (
+        <div className={s.tableWrap}>
+          <table className={s.table}>
+            <thead>
+              <tr>
+                <th>post</th>
+                <th>platform</th>
+                <th className="num">views</th>
+                <th className="num">reach</th>
+                <th className="num">likes</th>
+                <th className="num">comments</th>
+                <th className="num">saves</th>
+                <th className="num">shares</th>
+                <th className="num">site visits</th>
+                <th className="num">enquiries</th>
+              </tr>
+            </thead>
+            <tbody>
+              {posts.slice(0, 15).map((p) => {
+                const c = p.campaign ? clicks.get(p.campaign) : undefined;
+                const m = p.metrics;
+                const v = (k: string) => (m[k] !== undefined ? m[k].toLocaleString("en-ZA") : "—");
+                return (
+                  <tr key={p.platform + p.id}>
+                    <td className={s.postCell}>
+                      {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
+                      <a href={p.permalink} target="_blank" rel="noreferrer">
+                        <span className={s.postDate}>{new Date(p.at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}</span>
+                        {p.caption.split("\n")[0] || "(no caption)"}
+                      </a>
+                    </td>
+                    <td>{p.platform === "instagram" ? "Instagram" : "Facebook"}</td>
+                    <td className="num">{v(p.platform === "facebook" ? "views" : "views")}</td>
+                    <td className="num">{p.platform === "facebook" ? v("impressions_unique") : v("reach")}</td>
+                    <td className="num">{p.platform === "facebook" ? v("reactions_by_type_total") : v("likes")}</td>
+                    <td className="num">{v("comments")}</td>
+                    <td className="num">{v("saved")}</td>
+                    <td className="num">{v("shares")}</td>
+                    <td className="num">{p.campaign ? (c?.n ?? 0) : "no link"}</td>
+                    <td className="num">{p.campaign ? (c?.briefs ?? 0) : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className={s.note}>
+        TikTok, X and LinkedIn: their numbers aren't available to the Desk (their APIs need app approvals; Buffer doesn't pass stats on). Their clicks still show
+        above under sources and campaigns.
+      </p>
+    </Card>
+  );
+}
+
+function LeadsCard({ src }: { src?: Source<Lead[]> }) {
+  const leads = src?.data || [];
+  return (
+    <Card title="enquiries (lead sheet)" className={s.span12} aside={<Status src={src} />}>
+      <SetupNote src={src} />
+      {src?.status === "live" && !leads.length && <p className={s.empty}>no enquiries in the sheet yet.</p>}
+      {leads.length > 0 && (
+        <div className={s.tableWrap}>
+          <table className={s.table}>
+            <thead>
+              <tr>
+                <th>received</th>
+                <th>who</th>
+                <th>organisation</th>
+                <th>needs</th>
+                <th>budget</th>
+                <th>came from</th>
+                <th>status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leads.slice(0, 12).map((l) => (
+                <tr key={l.ref}>
+                  <td className="num">{l.received}</td>
+                  <td>{l.initials}</td>
+                  <td>{l.organisation}</td>
+                  <td>{l.need}</td>
+                  <td>{l.budget}</td>
+                  <td>{[l.source, l.campaign].filter(Boolean).join(" · ") || "—"}</td>
+                  <td>{l.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function SearchCard({ src }: { src?: Source<SearchData> }) {
+  const d = src?.data;
+  return (
+    <Card title="google search" className={s.span6} aside={<Status src={src} />} hint="Search Console, last 28 days; Google's data runs 2-3 days behind">
+      <SetupNote src={src} />
+      {d && (
+        <>
+          <div className={s.miniStats}>
+            <div>
+              <span className={s.statMid}>{d.totals.clicks}</span>
+              <span className="muted">clicks</span>
+            </div>
+            <div>
+              <span className={s.statMid}>{d.totals.impressions}</span>
+              <span className="muted">times shown</span>
+            </div>
+            <div>
+              <span className={s.statMid}>{(d.totals.ctr * 100).toFixed(1)}%</span>
+              <span className="muted">click rate</span>
+            </div>
+            <div>
+              <span className={s.statMid}>{d.totals.position ? d.totals.position.toFixed(1) : "—"}</span>
+              <span className="muted">avg position</span>
+            </div>
+          </div>
+          <BarList rows={d.queries.map((q) => ({ key: q.key, n: q.impressions }))} empty="no searches yet: Google is still collecting data" />
+          <p className={s.note}>
+            data {d.from} to {d.to}
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+const GOOD = { lcp: 2500, inp: 200, cls: 0.1 };
+function SpeedCard({ src }: { src?: Source<SpeedRun[]> }) {
+  return (
+    <Card title="speed" className={s.span6} aside={<Status src={src} />} hint="PageSpeed Insights lab test, once a day; 'good' is LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1">
+      <SetupNote src={src} />
+      {src?.data && (
+        <div className={s.speed}>
+          {src.data.map((r) => (
+            <div key={r.strategy} className={s.speedRow}>
+              <div className={s.gauge} style={{ ["--v" as string]: `${r.score ?? 0}` }}>
+                <span className="num">{r.score ?? "—"}</span>
+              </div>
+              <div>
+                <strong>{r.strategy}</strong>
+                <p className="muted">
+                  main content in{" "}
+                  <span className={r.lcp && r.lcp <= GOOD.lcp ? s.up : s.down}>{r.lcp ? (r.lcp / 1000).toFixed(1) + " s" : "—"}</span> · layout shift{" "}
+                  <span className={r.cls !== undefined && r.cls <= GOOD.cls ? s.up : s.down}>{r.cls !== undefined ? r.cls.toFixed(3) : "—"}</span>
+                  {r.field?.overall ? ` · real users: ${r.field.overall.toLowerCase()}` : ""}
+                </p>
+                <p className={s.note}>tested {r.testedAt ? new Date(r.testedAt).toLocaleString("en-ZA") : "—"}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Connections({ stats, sources }: { stats: Stats | null; sources: Sources | null }) {
+  const rows: [string, string, string][] = [
+    ["Live visits (northtech.africa beacon)", stats?.ok ? "live" : "needs setup", stats?.ok ? "counting" : stats?.reason || "loading"],
+    ["Instagram & Facebook", sources?.meta.status || "loading", sources?.meta.note || "post numbers from Meta"],
+    ["Lead sheet", sources?.leads.status || "loading", sources?.leads.note || "enquiries from the sheet"],
+    ["Google Search Console", sources?.search.status || "loading", sources?.search.note || "searches and clicks"],
+    ["PageSpeed", sources?.speed.status || "loading", sources?.speed.note || "daily speed test"],
+    ["TikTok, X, LinkedIn", "not available", "their stats need platform app approvals; clicks still count via tracked links"],
+  ];
+  return (
+    <Card title="connections" className={s.span12}>
+      <ul className={s.conn}>
+        {rows.map(([name, st, note]) => (
+          <li key={name}>
+            <span className={st === "live" ? s.chipLive : st === "error" ? s.chipErr : s.chipWait}>{st}</span>
+            <strong>{name}</strong>
+            <span className="muted">{note}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

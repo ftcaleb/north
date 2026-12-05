@@ -1,0 +1,88 @@
+/*
+ * Design tokens. Every value comes from docs/ART_DIRECTION.md §2 (colour) and §3 (type), plus the §5 motion curves.
+ * One palette: graphite underwater. No accent colour in the UI.
+ */
+:root {
+  /* §2 Colour */
+  --abyss: #0e0f12; /* deepest shadow, text on the solid button, page background behind the canvas */
+  --bg: #121316; /* first-paint and no-WebGL background */
+  --graphite: #2b2d31; /* the room in shade */
+  --concrete: #6e7076; /* lit plaster */
+  --fog: #a9acb2; /* haze and secondary text on dark */
+  --light: #edeef0; /* all type, the one solid button, light shafts */
+  --chrome-pearl: linear-gradient(135deg, #f4f5f8, #bfc3cc, #d9e4e6, #e6e0f0); /* the 3D mark only */
+  --cursor-edge: rgb(14 15 18 / 0.9); /* the cursor's hairline edge; its fill is the mark's pearl (Cursor.tsx) */
+
+  /* §2 Glass: the only surface style for the UI */
+  --glass-bg: rgba(232, 236, 245, 0.09);
+  --glass-blur: blur(18px) saturate(140%);
+  --glass-border: 1px solid rgba(235, 240, 250, 0.26);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 40px -14px rgba(0, 0, 0, 0.7);
+  --glass-bg-hover: rgba(232, 236, 245, 0.14);
+  --radius-pill: 999px;
+
+  /* §2 Vignette: radial gradient to rgba(6,7,9,.6) at the edges */
+  --vignette: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(6, 7, 9, 0) 38%, rgba(6, 7, 9, 0.6) 100%);
+  /* The same .6 at the edges, reached only in the corners: the renders are already graded (DECISIONS, Phase 1). */
+  --vignette-poster: radial-gradient(ellipse 100% 100% at 50% 40%, rgba(6, 7, 9, 0) 55%, rgba(6, 7, 9, 0.6) 100%);
+
+  /* §3 Type. The faces sit behind two variables so the licensed pair is a one-line swap. */
+  --font-display: var(--font-geist), system-ui, sans-serif;
+  /* Headings (owner request, 8 Oct 2026): Inter, set on h1–h3 in app/globals.css. */
+  --font-heading: var(--font-inter), system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), Georgia, serif;
+  --display-weight: 300;
+  --display-tracking: -0.055em;
+  --display-leading: 0.9;
+  --serif-weight: 400;
+  --serif-tracking: -0.035em;
+  --serif-scale: 1.15; /* the turn is about 1.15× the display size */
+  --ui-weight: 400;
+  /*
+   * Large screens (responsive pass, 9 Oct 2026): one multiplier lifts the UI text, the gutter and every display
+   * heading's cap together, so a 1920 or 2560 px screen isn't a small cluster on a huge canvas. 1 below 1880 px.
+   */
+  --xl: 1;
+  --ui-size-sm: calc(13px * var(--xl));
+  --ui-size: calc(14px * var(--xl));
+  --ui-size-lg: calc(15px * var(--xl));
+  --secondary-opacity: 0.8;
+
+  /* §5 Motion */
+  --ease-house: cubic-bezier(0.16, 1, 0.3, 1); /* expo out */
+  --ease-camera: cubic-bezier(0.65, 0, 0.45, 1); /* slow start, soft settle; peak speed ≈ 2.5× average */
+  --dur-camera: 1.6s; /* moves longer than 3 m take 2.2s (lib/motion/ease.ts) */
+  --dur-headline: 1.2s;
+  --dur-fade: 0.9s;
+  --stagger-letter: 35ms;
+
+  /* Layout */
+  --gutter: calc(40px * var(--xl));
+  --touch: 44px;
+
+  /*
+   * The scene frame (scene/views.ts \`frameHalfTan\`): a 16:10 render keeps its full height in view up to a 2:1 viewport
+   * (wider viewports show more of the room at the sides); narrower viewports crop the sides, wider than 2:1 crop top
+   * and bottom. The poster and <Stage> use the same box, so text anchored to the frame stays on the same things.
+   */
+  --frame-h: max(100svh, 50vw);
+  --frame-w: calc(var(--frame-h) * 1.6);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --gutter: 18px;
+  }
+}
+
+@media (min-width: 1880px) and (min-height: 940px) {
+  :root {
+    --xl: 1.2;
+  }
+}
+
+@media (min-width: 2360px) and (min-height: 1180px) {
+  :root {
+    --xl: 1.45;
+  }
+}

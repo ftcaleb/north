@@ -1,0 +1,72 @@
+@import "../styles/tokens.css";
+
+/*
+ * NorthTech Desk. The studio's graphite underwater room, as a quiet control room: the same palette, type and glass
+ * tokens as northtech.africa (styles/tokens.css is a copy of the-studio's). The only extra colours are a muted
+ * green and red for rises and falls.
+ */
+:root {
+  --font-inter: var(--font-geist);
+  --up: #8fc7a6;
+  --down: #d99a9a;
+  --line: rgba(235, 240, 250, 0.1);
+  --card-pad: 22px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100svh;
+  background: var(--abyss);
+  color: var(--light);
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: var(--ui-size);
+  -webkit-font-smoothing: antialiased;
+}
+/* The room: light falling from above onto graphite, and a slow caustic drift. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -2;
+  background:
+    radial-gradient(60% 45% at 50% -5%, rgba(214, 228, 240, 0.16), transparent 70%),
+    radial-gradient(40% 35% at 15% 20%, rgba(150, 170, 200, 0.08), transparent 70%),
+    radial-gradient(45% 40% at 85% 30%, rgba(190, 180, 215, 0.07), transparent 70%),
+    linear-gradient(180deg, #17191d 0%, var(--bg) 40%, var(--abyss) 100%);
+  animation: drift 40s ease-in-out infinite alternate;
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--vignette);
+  pointer-events: none;
+}
+@keyframes drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(2%, 1%, 0) scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
+  * { transition: none !important; animation: none !important; }
+}
+
+a { color: inherit; }
+h1, h2, h3 { font-family: var(--font-heading); font-weight: 300; letter-spacing: -0.03em; margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 22px;
+}
+.muted { color: var(--fog); }
+.serif { font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.02em; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--light); outline-offset: 3px; border-radius: 6px; }
