@@ -1,5 +1,5 @@
 .wrap { min-height: 100svh; display: grid; place-items: center; padding: var(--gutter); }
-.card { width: min(420px, 100%); padding: 40px 36px; display: flex; flex-direction: column; gap: 10px; }
+.card { position: relative; z-index: 1; width: min(420px, 100%); padding: 40px 36px; display: flex; flex-direction: column; gap: 10px; }
 .mark { opacity: 0.9; margin-bottom: 8px; filter: drop-shadow(0 6px 20px rgba(0,0,0,.5)); }
 .title { font-size: 44px; line-height: 0.95; letter-spacing: -0.05em; }
 .title span { margin-left: 6px; font-size: 1.1em; }

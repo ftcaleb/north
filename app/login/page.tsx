@@ -1,3 +1,4 @@
+import { Water } from "@/components/Water";
 import s from "./login.module.css";
 
 const ERRORS: Record<string, string> = {
@@ -10,6 +11,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { e } = await searchParams;
   return (
     <main className={s.wrap}>
+      <Water />
       <form className={`glass ${s.card}`} method="post" action="/api/login">
         <img src="/mark.svg" alt="" width={44} height={44} className={s.mark} />
         <h1 className={s.title}>

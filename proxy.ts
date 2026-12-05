@@ -14,4 +14,4 @@ export async function proxy(req: NextRequest) {
 }
 
 // Public files (the logo, icons, fonts) are not private: anything with a file extension outside /api skips the guard.
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|mark.svg|.*\\.(?:svg|png|jpg|jpeg|webp|ico|woff2?)$).*)"] };
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|mark.svg|.*\\.(?:svg|png|jpg|jpeg|webp|avif|ico|woff2?)$).*)"] };

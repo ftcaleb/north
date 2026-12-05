@@ -1,0 +1,47 @@
+/* The CSS water layer from northtech.africa (the-studio components/ui/Poster.module.css), trimmed for the Desk login. */
+.layer { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--bg); pointer-events: none; }
+.defs { position: absolute; }
+.scene { --pad: 40px; position: absolute; inset: calc(-1 * var(--pad)); animation: nt-drift 26s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.image {
+  --bleed: 8px;
+  --img-h: max(100svh + 2 * var(--pad), (100vw + 2 * var(--pad)) * 0.625);
+  position: absolute; left: 50%; top: 50%;
+  width: calc(var(--img-h) * 1.6 + 2 * var(--bleed)); height: calc(var(--img-h) + 2 * var(--bleed));
+  transform: translate(-50%, -50%); object-fit: cover;
+  /* Darker and softer than the site's poster: the room becomes a smoky glow behind the card. */
+  filter: url(#nt-water) blur(10px) brightness(0.42) contrast(1.15);
+}
+.shaft {
+  position: absolute; top: -22%; height: 145%; transform-origin: 50% 0; mix-blend-mode: screen;
+  filter: blur(22px); opacity: 0.19; animation: nt-shaft 9s ease-in-out infinite alternate;
+}
+.caustic {
+  position: absolute; left: 0; right: 0; top: 66%; width: 100%; height: 34%; mix-blend-mode: screen; opacity: 0.22;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 55%); mask-image: linear-gradient(180deg, transparent, #000 55%);
+}
+.bubble {
+  position: absolute; bottom: -40px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.9) 0 12%, rgba(230, 236, 245, 0.18) 30%, rgba(220, 228, 240, 0.04) 62%, rgba(255, 255, 255, 0.5) 70%, rgba(255, 255, 255, 0) 74%);
+  animation-name: nt-rise; animation-timing-function: cubic-bezier(0.3, 0, 0.7, 1); animation-iteration-count: infinite;
+}
+/* The site's corner vignette, plus a soft dim behind the card so the form stays easy to read. */
+.vignette {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 46% 52% at 50% 50%, rgba(10, 11, 14, 0.38), rgba(10, 11, 14, 0) 70%), var(--vignette-poster);
+}
+
+@keyframes nt-drift { 0% { transform: scale(1.04) translate3d(-10px, 6px, 0); } 100% { transform: scale(1.09) translate3d(14px, -10px, 0); } }
+@keyframes nt-shaft { 0% { opacity: 0.1; } 100% { opacity: 0.28; } }
+@keyframes nt-rise {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  8% { opacity: 0.9; }
+  50% { transform: translate3d(18px, -480px, 0); }
+  100% { transform: translate3d(-12px, -1000px, 0); opacity: 0; }
+}
+
+@media (max-width: 640px) { .shaft { display: none; } .image { filter: blur(8px) brightness(0.42) contrast(1.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .scene, .shaft { animation: none; }
+  .bubble { display: none; }
+  .image { filter: blur(10px) brightness(0.42) contrast(1.15); }
+}
