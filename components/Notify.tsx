@@ -5,7 +5,7 @@ import type { Stats } from "@/lib/stats";
 import type { Source } from "@/lib/sources/types";
 import type { MetaData } from "@/lib/sources/meta";
 import type { Lead } from "@/lib/sources/leads";
-import { ago, countryName } from "./bits";
+import { ago, countryName, socialKey, SocialIcon } from "./bits";
 import s from "./notify.module.css";
 
 /**
@@ -17,7 +17,7 @@ import s from "./notify.module.css";
  */
 
 type Kind = "visitor" | "enquiry" | "lead" | "post" | "connection";
-export type Update = { id: string; kind: Kind; at: number; title: string; body: string; important?: boolean };
+export type Update = { id: string; kind: Kind; at: number; title: string; body: string; important?: boolean; src?: string };
 type Sources = { meta?: Source<MetaData>; leads?: Source<Lead[]>; speed?: Source<unknown>; search?: Source<unknown> };
 
 const KEY = "nt-desk-notify-v1";
@@ -71,6 +71,7 @@ function derive(stats: Stats | null, sources: Sources | null): Update[] {
         id: `visit-${key}-${new Date(e.at).toISOString().slice(0, 10)}`,
         kind: "visitor",
         at: e.at,
+        src: e.source,
         title: `New visitor on ${e.path}`,
         body: [srcLabel(e.source), e.camp, e.city || countryName(e.country), e.dev].filter(Boolean).join(" · "),
       });
@@ -92,6 +93,7 @@ function derive(stats: Stats | null, sources: Sources | null): Update[] {
       id: `post-${p.platform}-${p.id}`,
       kind: "post",
       at: Date.parse(p.at) || 0,
+      src: p.platform,
       title: `New ${p.platform === "instagram" ? "Instagram" : "Facebook"} post is up`,
       body: p.caption.split("\n")[0].slice(0, 90) || "(no caption)",
     });
@@ -100,6 +102,15 @@ function derive(stats: Stats | null, sources: Sources | null): Update[] {
 }
 
 const ICON: Record<Kind, string> = { visitor: "●", enquiry: "✉", lead: "★", post: "▶", connection: "⚡" };
+
+function Icon({ u }: { u: Update }) {
+  if (u.src && socialKey(u.src)) return <SocialIcon k={u.src} size={26} />;
+  return (
+    <span className={`${s.icon} ${s[u.kind]}`} aria-hidden>
+      {ICON[u.kind]}
+    </span>
+  );
+}
 
 export function Notify({ stats, sources }: { stats: Stats | null; sources: Sources | null }) {
   const [state, setState] = useState<Saved>(empty);
@@ -250,9 +261,7 @@ export function Notify({ stats, sources }: { stats: Stats | null; sources: Sourc
               <ul className={s.list}>
                 {state.items.map((u) => (
                   <li key={u.id} className={u.at > state.readUntil ? s.itemNew : s.item}>
-                    <span className={`${s.icon} ${s[u.kind]}`} aria-hidden>
-                      {ICON[u.kind]}
-                    </span>
+                    <Icon u={u} />
                     <span className={s.text}>
                       <span className={s.title}>{u.title}</span>
                       <span className={s.body}>{u.body}</span>
@@ -276,9 +285,7 @@ export function Notify({ stats, sources }: { stats: Stats | null; sources: Sourc
       <div className={s.toasts} aria-live="polite">
         {toasts.map((u) => (
           <button key={u.id} className={u.important ? s.toastHot : s.toast} onClick={() => setToasts((t) => t.filter((x) => x.id !== u.id))}>
-            <span className={`${s.icon} ${s[u.kind]}`} aria-hidden>
-              {ICON[u.kind]}
-            </span>
+            <Icon u={u} />
             <span className={s.text}>
               <span className={s.title}>{u.title}</span>
               <span className={s.body}>{u.body}</span>

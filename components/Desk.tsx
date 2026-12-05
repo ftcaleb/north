@@ -7,7 +7,7 @@ import type { MetaData } from "@/lib/sources/meta";
 import type { Lead } from "@/lib/sources/leads";
 import type { SpeedRun } from "@/lib/sources/speed";
 import type { SearchData } from "@/lib/sources/search";
-import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart } from "./bits";
+import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart, SocialIcon } from "./bits";
 import { Notify } from "./Notify";
 import s from "./desk.module.css";
 
@@ -168,15 +168,15 @@ export function Desk() {
             <ol className={s.feed}>
               {stats.feed.slice(0, 18).map((e) => (
                 <li key={`${e.at}-${e.v}-${e.path}`} className={e.t === "brief" ? s.feedBrief : s.feedRow}>
-                  <span className={s.feedFlag} title={countryName(e.country)}>
-                    {flag(e.country)}
+                  <span className={s.feedFlag}>
+                    <SocialIcon k={e.source} size={26} />
                   </span>
                   <span className={s.feedMain}>
                     <strong>{e.t === "brief" ? "enquiry sent" : e.path}</strong>
                     <span className="muted">
                       {srcName(e.source)}
                       {e.camp ? ` · ${e.camp}` : ""} · {e.dev}
-                      {e.city ? ` · ${e.city}` : ""}
+                      {` · ${e.city ? `${e.city}, ` : ""}${countryName(e.country)}`}
                     </span>
                   </span>
                   <time className={`${s.feedTime} num`}>{ago(e.at, now)}</time>
@@ -187,7 +187,11 @@ export function Desk() {
         </Card>
 
         <Card title="where visits come from" className={s.span4} hint="UTM source if the link had one, otherwise the site that sent them. Enquiries counted by the same source.">
-          <BarList rows={stats?.sources || []} empty="no visits in this range yet" label={srcName} />
+          <BarList rows={stats?.sources || []} empty="no visits in this range yet" label={(k) => (
+              <span className={s.platform}>
+                <SocialIcon k={k} size={20} /> {srcName(k)}
+              </span>
+            )} />
         </Card>
         <Card title="campaigns (post links)" className={s.span4} hint="utm_campaign from the tracked links in your post captions, with the enquiries that followed">
           <BarList rows={stats?.campaigns || []} empty="no tracked post links clicked in this range" />
@@ -268,13 +272,22 @@ function PostsCard({ src, campaigns }: { src?: Source<MetaData>; campaigns: { ke
                 return (
                   <tr key={p.platform + p.id}>
                     <td className={s.postCell}>
-                      {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
+                      <span className={s.thumbWrap}>
+                        {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
+                        <span className={s.thumbBadge}>
+                          <SocialIcon k={p.platform} size={18} />
+                        </span>
+                      </span>
                       <a href={p.permalink} target="_blank" rel="noreferrer">
                         <span className={s.postDate}>{new Date(p.at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}</span>
                         {p.caption.split("\n")[0] || "(no caption)"}
                       </a>
                     </td>
-                    <td>{p.platform === "instagram" ? "Instagram" : "Facebook"}</td>
+                    <td>
+                      <span className={s.platform}>
+                        <SocialIcon k={p.platform} size={24} /> {p.platform === "instagram" ? "Instagram" : "Facebook"}
+                      </span>
+                    </td>
                     <td className="num">{v(p.platform === "facebook" ? "views" : "views")}</td>
                     <td className="num">{p.platform === "facebook" ? v("impressions_unique") : v("reach")}</td>
                     <td className="num">{p.platform === "facebook" ? v("reactions_by_type_total") : v("likes")}</td>

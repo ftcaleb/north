@@ -156,3 +156,44 @@ export function ago(ms: number, now: number): string {
   if (h < 24) return `${h} h ago`;
   return `${Math.round(h / 24)} d ago`;
 }
+
+/** Small round platform badges (drawn here, no outside files). Unknown keys get a plain globe. */
+const SOCIAL: Record<string, { bg: string; name: string; d: string; fill?: boolean }> = {
+  instagram: {
+    name: "Instagram",
+    bg: "linear-gradient(45deg, #f9ce34 0%, #ee2a7b 45%, #6228d7 100%)",
+    d: "M7.5 4h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4Zm4.5 4.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6ZM16.9 6.6h.01",
+  },
+  facebook: { name: "Facebook", bg: "#1877f2", fill: true, d: "M13.4 21v-7.2h2.4l.4-2.9h-2.8V9.1c0-.8.2-1.4 1.4-1.4h1.5V5.1a19 19 0 0 0-2.2-.1c-2.2 0-3.7 1.3-3.7 3.8v2.1H8v2.9h2.4V21h3Z" },
+  linkedin: { name: "LinkedIn", bg: "#0a66c2", fill: true, d: "M6.5 9.5h2.7V18H6.5V9.5Zm1.35-4.2a1.55 1.55 0 1 1 0 3.1 1.55 1.55 0 0 1 0-3.1ZM10.9 9.5h2.6v1.2c.4-.7 1.3-1.4 2.6-1.4 2.8 0 3.3 1.8 3.3 4.2V18h-2.7v-4c0-1 0-2.2-1.3-2.2s-1.6 1-1.6 2.1V18h-2.7V9.5Z" },
+  x: { name: "X", bg: "#000", fill: true, d: "M16.9 4.5h2.6l-5.7 6.5 6.7 8.5h-5.2l-4.1-5.3-4.7 5.3H3.9l6.1-7L3.6 4.5h5.3l3.7 4.9 4.3-4.9Zm-.9 13.5h1.4L8.3 5.9H6.8L16 18Z" },
+  tiktok: { name: "TikTok", bg: "#000", fill: true, d: "M16.6 5.8A4.3 4.3 0 0 1 15.5 3h-3v12.1a2.6 2.6 0 1 1-2.6-2.6c.3 0 .5 0 .8.1V9.5a5.6 5.6 0 1 0 4.8 5.6V9a7.2 7.2 0 0 0 4.2 1.3v-3a4.2 4.2 0 0 1-3.1-1.5Z" },
+  google: { name: "Google", bg: "#fff", fill: true, d: "M20.6 12.2c0-.6-.1-1.2-.2-1.8H12v3.4h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.5ZM12 21c2.4 0 4.5-.8 5.9-2.2L15 16.5c-.8.5-1.8.9-3 .9-2.3 0-4.3-1.6-5-3.7H4v2.3A9 9 0 0 0 12 21ZM7 13.7a5.4 5.4 0 0 1 0-3.4V8H4a9 9 0 0 0 0 8l3-2.3ZM12 6.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 4 8l3 2.3c.7-2.1 2.7-3.7 5-3.7Z" },
+  threads: { name: "Threads", bg: "#000", fill: true, d: "M15.9 11.2c-.1-2.2-1.4-3.4-3.6-3.4-1.3 0-2.4.6-3 1.6l1.2.8c.4-.7 1.1-.9 1.8-.9.9 0 1.6.3 1.9 1.2-.6-.1-1.2-.1-1.9-.1-2 .1-3.3 1.3-3.2 2.8.1 1.6 1.5 2.5 3.2 2.4 2.2-.1 3.1-1.7 3.3-3.4.6.4 1 1 1.1 1.8.2 1.4-.9 3.4-4.4 3.4-3.2 0-5-2-5-5.7 0-3.6 1.8-5.6 5-5.6 2.4 0 4 1.1 4.6 3.2l1.4-.4C18 6 16 4.6 13 4.6 9 4.6 6.4 7.3 6.4 11.9c0 4.7 2.6 7.3 6.6 7.3 3.9 0 6-2.3 5.7-5-.1-1.3-1-2.5-2.8-3Zm-3.3 3.6c-.9 0-1.6-.4-1.6-1.1 0-.6.6-1.3 2-1.4h1.4c-.1 1.4-.8 2.5-1.8 2.5Z" },
+  direct: { name: "Direct / apps", bg: "rgba(237,238,240,.14)", d: "M7 17 17 7M9 7h8v8" },
+};
+const SOCIAL_ALIAS: Record<string, string> = { "facebook.com": "facebook", "instagram.com": "instagram", "linkedin.com": "linkedin", "x.com": "x", "twitter.com": "x", "tiktok.com": "tiktok", "google.com": "google" };
+export function socialKey(k: string): string | undefined {
+  const key = SOCIAL_ALIAS[k] || k;
+  return SOCIAL[key] ? key : undefined;
+}
+
+export function SocialIcon({ k, size = 22 }: { k: string; size?: number }) {
+  const key = socialKey(k);
+  const it = key ? SOCIAL[key] : undefined;
+  const glyph = key === "google" ? "#4285f4" : "#fff";
+  return (
+    <span
+      title={it?.name || k}
+      aria-hidden
+      style={{
+        width: size, height: size, borderRadius: "50%", flex: "none", display: "inline-grid", placeItems: "center",
+        background: it?.bg || "rgba(237,238,240,.14)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.14)", verticalAlign: "middle",
+      }}
+    >
+      <svg width={size * 0.62} height={size * 0.62} viewBox="0 0 24 24" fill={it?.fill ? glyph : "none"} stroke={it?.fill ? "none" : "#fff"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {it ? <path d={it.d} /> : <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-9 9h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3Z" />}
+      </svg>
+    </span>
+  );
+}
