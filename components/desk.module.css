@@ -10,6 +10,7 @@
 }
 .range:hover { color: var(--light); }
 .rangeOn { background: var(--light); color: var(--abyss); font-weight: 500; }
+.actions { display: flex; align-items: center; gap: 10px; }
 .ghost {
   min-height: 38px; padding: 0 16px; border-radius: var(--radius-pill); cursor: pointer;
   background: transparent; border: var(--glass-border); color: var(--fog);

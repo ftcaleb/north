@@ -8,6 +8,7 @@ import type { Lead } from "@/lib/sources/leads";
 import type { SpeedRun } from "@/lib/sources/speed";
 import type { SearchData } from "@/lib/sources/search";
 import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart } from "./bits";
+import { Notify } from "./Notify";
 import s from "./desk.module.css";
 
 type Sources = { meta: Source<MetaData>; leads: Source<Lead[]>; speed: Source<SpeedRun[]>; search: Source<SearchData> };
@@ -70,13 +71,18 @@ export function Desk() {
 
   useEffect(() => {
     loadStats();
-    const id = setInterval(() => document.visibilityState === "visible" && loadStats(), 5000);
+    // Every 5 s while the tab is in view, every 30 s in the background (so updates and desktop alerts still arrive).
+    let tick = 0;
+    const id = setInterval(() => {
+      tick++;
+      if (document.visibilityState === "visible" || tick % 6 === 0) loadStats();
+    }, 5000);
     return () => clearInterval(id);
   }, [loadStats]);
 
   useEffect(() => {
     loadSources();
-    const id = setInterval(() => document.visibilityState === "visible" && loadSources(), 5 * 60_000);
+    const id = setInterval(loadSources, 5 * 60_000);
     return () => clearInterval(id);
   }, [loadSources]);
 
@@ -104,9 +110,12 @@ export function Desk() {
             </button>
           ))}
         </nav>
-        <form method="post" action="/api/logout">
-          <button className={s.ghost}>sign out</button>
-        </form>
+        <div className={s.actions}>
+          <Notify stats={stats} sources={sources} />
+          <form method="post" action="/api/logout">
+            <button className={s.ghost}>sign out</button>
+          </form>
+        </div>
       </header>
 
       {stats && !stats.ok && <p className={`glass ${s.banner}`}>{stats.reason}</p>}
