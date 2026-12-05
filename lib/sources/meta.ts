@@ -61,7 +61,7 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
   try {
     const posts: Post[] = [];
     const acct = await get(`/${ig}?fields=username,followers_count`, token).catch(() => null);
-    const media = await get(`/${ig}/media?fields=id,caption,timestamp,permalink,thumbnail_url,media_url,media_type&limit=20`, token);
+    const media = await get(`/${ig}/media?fields=id,caption,timestamp,permalink,thumbnail_url,media_url,media_type,like_count,comments_count&limit=20`, token);
     const igPosts = await Promise.all(
       (media.data || []).map(async (m: any) => ({
         platform: "instagram" as const,
@@ -70,7 +70,8 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
         caption: String(m.caption || "").slice(0, 160),
         permalink: m.permalink,
         thumb: m.thumbnail_url || (m.media_type === "IMAGE" ? m.media_url : undefined),
-        metrics: await igInsights(m.id, token),
+        // Views and reach need the instagram_manage_insights permission; likes and comments come with the post itself.
+        metrics: { likes: Number(m.like_count ?? 0), comments: Number(m.comments_count ?? 0), ...(await igInsights(m.id, token)) },
         campaign: campaignBySlug(String(m.caption || "")),
       })),
     );
