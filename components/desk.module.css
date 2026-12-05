@@ -128,3 +128,14 @@
   .span4, .span6, .span8, .span12 { grid-column: span 12; }
   .miniStats { grid-template-columns: repeat(2, 1fr); }
 }
+
+/*
+ * No backdrop blur on the Desk's own cards (5-6 Dec: Chrome left blank bands in tall cards on first load). The room
+ * behind them is a slowly drifting gradient, so the blur showed almost nothing while re-blurring every frame; the cards
+ * keep their tint, border and shadow. The login card, the bell panel and pop-ups keep their blur (small, over the light).
+ */
+.page :global(.glass) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(232, 236, 245, 0.075);
+}
