@@ -11,6 +11,20 @@ Console and speed. Same design language as the-studio (graphite underwater, glas
 - The page polls `/api/stats` every 5 s and `/api/sources` every 5 min (Meta, lead sheet, Search Console, PageSpeed,
   each cached server-side).
 - Everything except `/login`, `/api/login` and `/api/collect` needs the Desk password (signed httpOnly cookie).
+  Public files (images, fonts) pass the guard (`proxy.ts` matcher).
+- The bell (`components/Notify.tsx`): new visitors, site enquiries, new leads, new IG/FB posts and connections going
+  down or back, worked out in the browser from what the page already loads. Read state lives in this browser only
+  (localStorage `nt-desk-notify-v1`). Pop-ups while open; optional desktop alerts; polling slows to 30 s in the background.
+- Platform icons: `SocialIcon` in `components/bits.tsx`.
+- The login background (`components/Caustic.tsx`) is northtech.africa's home-page footer light, the-studio's
+  `components/graphics/specimens/caustic.ts` shader copied as is; `public/graphics/caustic-wide-*.avif` is its still.
+
+## Connections (Google Cloud project `northtech-desk`, account caleb19scott@gmail.com)
+- PageSpeed: API key `north-desk-pagespeed` (PageSpeed API only) in `PAGESPEED_API_KEY`.
+- Search Console: service account `north-desk-search@northtech-desk.iam.gserviceaccount.com`, a Restricted user on
+  `sc-domain:northtech.africa`; its JSON key in `GSC_SERVICE_ACCOUNT_JSON`.
+- Meta: the never-expiring Page token autopost uses, in `META_PAGE_TOKEN` (no insights scopes, so FB numbers and IG
+  views/reach show "—"; likes and comments show).
 
 ## Setup
 1. Supabase: run `supabase/schema.sql` in the SQL editor.
