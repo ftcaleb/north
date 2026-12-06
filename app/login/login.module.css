@@ -1,4 +1,7 @@
-.wrap { min-height: 100svh; display: grid; place-items: center; padding: var(--gutter); }
+.wrap {
+  min-height: 100svh; display: grid; place-items: center;
+  padding: max(var(--gutter), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(var(--gutter), env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+}
 .card { position: relative; z-index: 1; width: min(420px, 100%); padding: 40px 36px; display: flex; flex-direction: column; gap: 10px; }
 .mark { opacity: 0.9; margin-bottom: 8px; filter: drop-shadow(0 6px 20px rgba(0,0,0,.5)); }
 .title { font-size: 44px; line-height: 0.95; letter-spacing: -0.05em; }
@@ -7,10 +10,17 @@
 .input {
   height: var(--touch); border-radius: var(--radius-pill); padding: 0 18px;
   background: rgba(14, 15, 18, 0.55); border: var(--glass-border); outline: none;
+  /* 16px: iOS Safari zooms into smaller fields when tapped and stays zoomed. */
+  font-size: 16px;
 }
 .input:focus-visible { outline: 2px solid var(--light); }
 .error { color: var(--down); margin: 4px 0 0; font-size: var(--ui-size-sm); }
 .button {
   margin-top: 18px; height: var(--touch); border-radius: var(--radius-pill); border: 0; cursor: pointer;
   background: var(--light); color: var(--abyss); font-weight: 500; letter-spacing: -0.01em;
+}
+
+@media (max-width: 480px) {
+  .card { padding: 30px 22px; }
+  .title { font-size: 38px; }
 }

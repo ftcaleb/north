@@ -303,6 +303,57 @@ function PostsCard({ src, campaigns }: { src?: Source<MetaData>; campaigns: { ke
           </table>
         </div>
       )}
+      {posts.length > 0 && (
+        // Phones: one card per post, every number visible without sideways scrolling.
+        <ul className={s.cards}>
+          {posts.slice(0, 15).map((p) => {
+            const c = p.campaign ? clicks.get(p.campaign) : undefined;
+            const m = p.metrics;
+            const ig = p.platform === "instagram";
+            const nums: [string, number | undefined][] = ig
+              ? [["likes", m.likes], ["comments", m.comments], ["views", m.views], ["reach", m.reach]]
+              : [["views", m.views], ["reach", m.impressions_unique], ["reactions", m.reactions_by_type_total]];
+            const shown = nums.filter(([, v]) => v !== undefined) as [string, number][];
+            return (
+              <li key={p.platform + p.id} className={s.postCard}>
+                <a href={p.permalink} target="_blank" rel="noreferrer" className={s.postCardHead}>
+                  <span className={s.thumbWrap}>
+                    {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
+                    <span className={s.thumbBadge}>
+                      <SocialIcon k={p.platform} size={18} />
+                    </span>
+                  </span>
+                  <span className={s.postCardText}>
+                    <span className={s.postDate}>
+                      {new Date(p.at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })} · {ig ? "Instagram" : "Facebook"}
+                    </span>
+                    <span className={s.postCaption}>{p.caption.split("\n")[0] || "(no caption)"}</span>
+                  </span>
+                </a>
+                <dl className={s.metrics}>
+                  {shown.map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd className="num">{v.toLocaleString("en-ZA")}</dd>
+                    </div>
+                  ))}
+                  <div>
+                    <dt>site visits</dt>
+                    <dd className="num">{p.campaign ? (c?.n ?? 0) : "no link"}</dd>
+                  </div>
+                  {p.campaign && (
+                    <div>
+                      <dt>enquiries</dt>
+                      <dd className="num">{c?.briefs ?? 0}</dd>
+                    </div>
+                  )}
+                </dl>
+                {!shown.length && <p className={s.cardNote}>Meta doesn't share this post's views or reactions with the Desk's token.</p>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <p className={s.note}>
         TikTok, X and LinkedIn: their numbers aren't available to the Desk (their APIs need app approvals; Buffer doesn't pass stats on). Their clicks still show
         above under sources and campaigns.
@@ -346,6 +397,24 @@ function LeadsCard({ src }: { src?: Source<Lead[]> }) {
             </tbody>
           </table>
         </div>
+      )}
+      {leads.length > 0 && (
+        <ul className={s.cards}>
+          {leads.slice(0, 12).map((l) => (
+            <li key={l.ref} className={s.leadCard}>
+              <div className={s.leadTop}>
+                <strong>{l.organisation || l.initials || "—"}</strong>
+                <span className={s.leadStatus}>{l.status}</span>
+              </div>
+              <span className="muted">
+                {l.received}
+                {l.initials ? ` · ${l.initials}` : ""}
+              </span>
+              {(l.need || l.budget) && <span>{[l.need, l.budget].filter(Boolean).join(" · ")}</span>}
+              <span className="muted">from {[l.source, l.campaign].filter(Boolean).join(" · ") || "—"}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );

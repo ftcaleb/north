@@ -15,6 +15,20 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+/*
+ * Mobile Safari (6 Dec 2026): the page never pans sideways or zooms itself. Nothing may be wider than the screen
+ * (overflow-x clip), iOS doesn't inflate text, and taps don't wait for a double-tap zoom.
+ */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+body { overflow-x: clip; width: 100%; }
+a, button, input, select, label { touch-action: manipulation; }
+/* iOS Safari zooms into any text field under 16px when it's tapped, and stays zoomed: never below 16px. */
+input, select, textarea { font-size: max(16px, 1em); }
 body {
   min-height: 100svh;
   background: var(--abyss);
@@ -28,13 +42,16 @@ body {
 body::before {
   content: "";
   position: fixed;
-  inset: -20%;
+  /* The screen exactly (6 Dec 2026: it was 20% larger on every side, which iOS Safari lets you pan into). */
+  inset: 0;
   z-index: -2;
   background:
     radial-gradient(60% 45% at 50% -5%, rgba(214, 228, 240, 0.16), transparent 70%),
     radial-gradient(40% 35% at 15% 20%, rgba(150, 170, 200, 0.08), transparent 70%),
     radial-gradient(45% 40% at 85% 30%, rgba(190, 180, 215, 0.07), transparent 70%),
     linear-gradient(180deg, #17191d 0%, var(--bg) 40%, var(--abyss) 100%);
+  background-size: 140% 140%;
+  background-position: 30% 20%;
   animation: drift 40s ease-in-out infinite alternate;
 }
 body::after {
@@ -46,8 +63,8 @@ body::after {
   pointer-events: none;
 }
 @keyframes drift {
-  from { transform: translate3d(-2%, -1%, 0) scale(1); }
-  to { transform: translate3d(2%, 1%, 0) scale(1.04); }
+  from { background-position: 30% 20%; }
+  to { background-position: 70% 40%; }
 }
 @media (prefers-reduced-motion: reduce) {
   body::before { animation: none; }

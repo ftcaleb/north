@@ -76,8 +76,17 @@ export function BarList({ rows, empty, label = (k) => k, total }: { rows: { key:
 
 /** Visits and visitors as two soft lines with an area under the visits. Pure SVG, with a table for screen readers. */
 export function LineChart({ points }: { points: { label: string; pv: number; uv: number }[] }) {
-  const W = 760;
-  const H = 220;
+  // Drawn at the box's real width (6 Dec 2026: a fixed 760-wide drawing squeezed onto a phone made the labels ~5px).
+  const box = useRef<HTMLElement>(null);
+  const [W, setW] = useState(760);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 560 ? 200 : 220;
   const P = { l: 36, r: 12, t: 14, b: 26 };
   const max = Math.max(4, ...points.map((p) => Math.max(p.pv, p.uv)));
   const nice = Math.ceil(max / 4) * 4;
@@ -85,10 +94,10 @@ export function LineChart({ points }: { points: { label: string; pv: number; uv:
   const y = (v: number) => P.t + (H - P.t - P.b) * (1 - v / nice);
   const path = (k: "pv" | "uv") => points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join(" ");
   const area = `${path("pv")} L${x(points.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
-  const step = Math.ceil(points.length / 8);
+  const step = Math.ceil(points.length / (W < 560 ? 4 : 8));
   return (
-    <figure className={s.chart}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="visits and visitors over time" preserveAspectRatio="none">
+    <figure className={s.chart} ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ height: H }} role="img" aria-label="visits and visitors over time">
         <defs>
           <linearGradient id="fillPv" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="#edeef0" stopOpacity="0.28" />

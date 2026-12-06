@@ -60,5 +60,20 @@
   .badge, .panel, .toast, .toastHot { animation: none; }
 }
 @media (max-width: 720px) {
-  .toasts { right: 16px; left: 16px; bottom: 16px; width: auto; }
+  /* Phones: the panel spans the screen under the header instead of hanging off the bell (never past the edge). */
+  .panel {
+    position: fixed;
+    top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    width: auto;
+    max-height: min(70svh, 560px);
+  }
+  .list { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .toasts {
+    right: max(12px, env(safe-area-inset-right));
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+  }
 }
