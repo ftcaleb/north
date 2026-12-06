@@ -19,6 +19,12 @@ Console and speed. Same design language as the-studio (graphite underwater, glas
 - The login background (`components/Caustic.tsx`) is northtech.africa's home-page footer light, the-studio's
   `components/graphics/specimens/caustic.ts` shader copied as is; `public/graphics/caustic-wide-*.avif` is its still.
 
+- Phones: under 720px the tables become cards and the header stacks; the page can't pan sideways (overflow-x clip),
+  fields are 16px (iOS Safari zooms smaller ones), safe areas respected (viewport-fit=cover).
+- "all site visits": Vercel Web Analytics for the-studio (since 28 Nov 2026), `lib/sources/vercel.ts` + `/api/vercel`,
+  following the Desk's range. Needs `VERCEL_TOKEN` (a token scoped to the-studio project); it uses the web-analytics
+  endpoints Vercel's dashboard uses, which aren't in the documented API.
+
 ## Connections (Google Cloud project `northtech-desk`, account caleb19scott@gmail.com)
 - PageSpeed: API key `north-desk-pagespeed` (PageSpeed API only) in `PAGESPEED_API_KEY`.
 - Search Console: service account `north-desk-search@northtech-desk.iam.gserviceaccount.com`, a Restricted user on
