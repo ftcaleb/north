@@ -201,3 +201,9 @@
 
   .foot { padding: 0 4px; }
 }
+
+/* Vercel Analytics card: the numbers, the chart, then three short lists side by side (stacked on phones). */
+.vercel { display: flex; flex-direction: column; gap: 16px; }
+.vercelLists { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.label { font-size: var(--ui-size-sm); color: var(--fog); font-weight: 400; margin: 0 0 8px; letter-spacing: 0; font-family: var(--font-display); }
+@media (max-width: 900px) { .vercelLists { grid-template-columns: minmax(0, 1fr); } }

@@ -7,6 +7,7 @@ import type { MetaData } from "@/lib/sources/meta";
 import type { Lead } from "@/lib/sources/leads";
 import type { SpeedRun } from "@/lib/sources/speed";
 import type { SearchData } from "@/lib/sources/search";
+import type { VercelData } from "@/lib/sources/vercel";
 import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart, SocialIcon } from "./bits";
 import { Notify } from "./Notify";
 import s from "./desk.module.css";
@@ -34,6 +35,10 @@ const SOURCE_NAMES: Record<string, string> = {
   google: "Google search",
   "bing.com": "Bing",
   direct: "Direct / apps",
+  "google.com": "Google search",
+  "t.co": "X",
+  "lnkd.in": "LinkedIn",
+  "duckduckgo.com": "DuckDuckGo",
   threads: "Threads",
 };
 const srcName = (k: string) => SOURCE_NAMES[k] || k;
@@ -42,6 +47,7 @@ export function Desk() {
   const [range, setRange] = useState(7);
   const [stats, setStats] = useState<Stats | null>(null);
   const [sources, setSources] = useState<Sources | null>(null);
+  const [vercel, setVercel] = useState<Source<VercelData> | null>(null);
   const [now, setNow] = useState(Date.now());
   const [pulse, setPulse] = useState(0);
   const lastEvent = useRef(0);
@@ -79,6 +85,25 @@ export function Desk() {
     }, 5000);
     return () => clearInterval(id);
   }, [loadStats]);
+
+  // Vercel Web Analytics follows the chosen range; refreshed every 5 minutes (Vercel's own counts lag a little).
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      try {
+        const r = await fetch(`/api/vercel?range=${range}`, { cache: "no-store" });
+        if (r.ok && live) setVercel(await r.json());
+      } catch {
+        /* keep the last good numbers */
+      }
+    };
+    load();
+    const id = setInterval(load, 5 * 60_000);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [range]);
 
   useEffect(() => {
     loadSources();
@@ -157,6 +182,8 @@ export function Desk() {
       </section>
 
       <div className={s.grid}>
+        <VercelCard src={vercel} rangeLabel={rangeLabel} />
+
         <Card title="traffic" className={s.span8} hint="visits = page views; visitors = different people per day (counted with a daily-changing anonymous key)">
           {stats && stats.series.length ? <LineChart points={stats.series} /> : <p className={s.empty}>waiting for the first visit…</p>}
         </Card>
@@ -216,7 +243,7 @@ export function Desk() {
 
         <SearchCard src={sources?.search} />
         <SpeedCard src={sources?.speed} />
-        <Connections stats={stats} sources={sources} />
+        <Connections stats={stats} sources={sources} vercel={vercel} />
       </div>
 
       <footer className={s.foot}>
@@ -485,8 +512,9 @@ function SpeedCard({ src }: { src?: Source<SpeedRun[]> }) {
   );
 }
 
-function Connections({ stats, sources }: { stats: Stats | null; sources: Sources | null }) {
+function Connections({ stats, sources, vercel }: { stats: Stats | null; sources: Sources | null; vercel: Source<VercelData> | null }) {
   const rows: [string, string, string][] = [
+    ["Vercel Analytics (all visits since 28 Nov)", vercel?.status || "loading", vercel?.note || "visitors, page views, where they came from"],
     ["Live visits (northtech.africa beacon)", stats?.ok ? "live" : "needs setup", stats?.ok ? "counting" : stats?.reason || "loading"],
     ["Instagram & Facebook", sources?.meta.status || "loading", sources?.meta.note || "post numbers from Meta"],
     ["Lead sheet", sources?.leads.status || "loading", sources?.leads.note || "enquiries from the sheet"],
@@ -505,6 +533,82 @@ function Connections({ stats, sources }: { stats: Stats | null; sources: Sources
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+/** Referrer hosts as one source each: m.facebook.com, l.facebook.com and facebook.com are all Facebook. */
+function refKey(host: string): string {
+  if (!host || host === "(none)") return "direct";
+  return host.replace(/^(www|m|l|lm|mobile)\./, "");
+}
+
+function VercelCard({ src, rangeLabel }: { src: Source<VercelData> | null; rangeLabel: string }) {
+  const d = src?.data;
+  const refs = new Map<string, { key: string; n: number; briefs?: number }>();
+  for (const r of d?.referrers || []) {
+    const k = refKey(r.key);
+    const cur = refs.get(k) || { key: k, n: 0 };
+    cur.n += r.n;
+    refs.set(k, cur);
+  }
+  return (
+    <Card
+      title={`all site visits · ${rangeLabel}`}
+      className={s.span12}
+      aside={<Status src={src ?? undefined} />}
+      hint="Vercel Web Analytics on northtech.africa, counting since 28 Nov 2026 (the Desk's own live counter started 5 Dec). Visitors are counted once per day per device, without cookies."
+    >
+      <SetupNote src={src ?? undefined} />
+      {d && (
+        <div className={s.vercel}>
+          <div className={s.miniStats}>
+            <div>
+              <span className={s.statMid}>
+                <Count value={d.visitors} />
+              </span>
+              <span className="muted">visitors</span>
+            </div>
+            <div>
+              <span className={s.statMid}>
+                <Count value={d.views} />
+              </span>
+              <span className="muted">page views</span>
+            </div>
+            <div>
+              <span className={s.statMid}>{d.visitors ? (d.views / d.visitors).toFixed(1) : "—"}</span>
+              <span className="muted">pages per visitor</span>
+            </div>
+            <div>
+              <span className={s.statMid}>{d.bounceRate !== undefined ? `${d.bounceRate}%` : "—"}</span>
+              <span className="muted">left after one page</span>
+            </div>
+          </div>
+          {d.series.length > 1 && <LineChart points={d.series} />}
+          <div className={s.vercelLists}>
+            <div>
+              <h3 className={s.label}>where they came from</h3>
+              <BarList
+                rows={[...refs.values()].sort((a, b) => b.n - a.n)}
+                empty="no visits in this range"
+                label={(k) => (
+                  <span className={s.platform}>
+                    <SocialIcon k={k} size={20} /> {srcName(k)}
+                  </span>
+                )}
+              />
+            </div>
+            <div>
+              <h3 className={s.label}>pages</h3>
+              <BarList rows={d.pages.map((p) => ({ key: p.key, n: p.n }))} empty="no page views in this range" />
+            </div>
+            <div>
+              <h3 className={s.label}>countries</h3>
+              <BarList rows={d.countries.map((c) => ({ key: c.key, n: c.n }))} empty="—" label={(k) => countryName(k)} />
+            </div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
