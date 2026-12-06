@@ -14,7 +14,8 @@ export type SpeedRun = {
 };
 
 async function run(strategy: "mobile" | "desktop"): Promise<SpeedRun> {
-  const site = process.env.SITE_URL || "https://northtech.africa/";
+  // `/?measure` skips the site's entrance (the-studio lib/motion/boot.ts); without it PageSpeed scores /enter, not home.
+  const site = `${(process.env.SITE_URL || "https://northtech.africa").replace(/\/+$/, "")}/?measure`;
   const key = process.env.PAGESPEED_API_KEY ? `&key=${process.env.PAGESPEED_API_KEY}` : "";
   const res = await fetch(
     `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(site)}&strategy=${strategy}&category=performance${key}`,
