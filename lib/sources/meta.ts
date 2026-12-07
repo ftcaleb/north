@@ -20,7 +20,7 @@ export type Post = {
 
 export type Totals = { posts: number; views: number; likes: number; comments: number; shares: number };
 /** posts = every post found (newest first); totals = all-time sums over every post Meta returns, per platform. */
-export type MetaData = { posts: Post[]; followers?: number; igUsername?: string; totals?: { instagram: Totals; facebook: Totals } };
+export type MetaData = { posts: Post[]; followers?: number; igUsername?: string; totals?: { instagram: Totals; facebook: Totals }; insightsError?: string; viewsKnown?: number };
 
 /** Follow Graph API paging up to `max` items. */
 async function all(path: string, token: string, max = 200): Promise<any[]> {
@@ -70,18 +70,22 @@ const IG_SETS = [
   "reach,likes,comments",
 ];
 
+/** The last reason Meta gave for refusing post insights (shown on the Desk instead of a silent 0). */
+let insightsError: string | undefined;
+
 async function igInsights(id: string, token: string): Promise<Record<string, number>> {
-  for (const set of IG_SETS) {
+  // Views first on its own (the metric that matters), then the rest; a set Meta rejects is skipped, not fatal.
+  const out: Record<string, number> = {};
+  for (const set of ["views", ...IG_SETS]) {
     try {
       const r = await get(`/${id}/insights?metric=${set}`, token);
-      const out: Record<string, number> = {};
       for (const m of r.data || []) out[m.name] = Number(m.values?.[0]?.value ?? m.total_value?.value ?? 0);
-      return out;
-    } catch {
-      // try the next, smaller set
+      if (set !== "views") return out;
+    } catch (e) {
+      insightsError = String((e as Error).message || e).slice(0, 220);
     }
   }
-  return {};
+  return out;
 }
 
 export async function getMeta(campaignBySlug: (caption: string) => string | undefined = campaignFrom): Promise<Source<MetaData>> {
@@ -89,6 +93,7 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
   const ig = process.env.META_IG_USER_ID || "17841422625166764";
   const page = process.env.META_PAGE_ID || "1521303004390885";
   if (!token) return needsSetup("Add META_PAGE_TOKEN (the long-lived Page token) in Vercel > north > Settings > Environment Variables, then redeploy.");
+  insightsError = undefined;
   try {
     const posts: Post[] = [];
     const acct = await get(`/${ig}?fields=username,followers_count`, token).catch(() => null);
@@ -120,7 +125,8 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
               metrics[m.name.replace("total_video_", "")] =
                 typeof val === "object" && val ? Object.values(val as Record<string, number>).reduce((a, b) => a + Number(b), 0) : Number(val || 0);
             }
-          } catch {
+          } catch (e) {
+            insightsError = String((e as Error).message || e).slice(0, 220);
             metrics = {};
           }
           return {
@@ -142,7 +148,12 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
 
     posts.sort((a, b) => (a.at < b.at ? 1 : -1));
     const totals = { instagram: sum(posts, "instagram"), facebook: sum(posts, "facebook") };
-    return { status: "live", data: { posts, followers: acct?.followers_count, igUsername: acct?.username, totals }, updatedAt: Date.now() };
+    const viewsKnown = posts.filter((p) => p.metrics.views !== undefined).length;
+    return {
+      status: "live",
+      data: { posts, followers: acct?.followers_count, igUsername: acct?.username, totals, viewsKnown, insightsError: viewsKnown ? undefined : insightsError },
+      updatedAt: Date.now(),
+    };
   } catch (e) {
     return failed(e, "Meta Graph API");
   }

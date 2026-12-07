@@ -291,19 +291,26 @@ function AllTimeCard({ src }: { src?: Source<MetaData> }) {
       hint="Every post Meta returns for the account, added up (views as Meta counts them). TikTok, X and LinkedIn need their own stats access before they can be added."
     >
       <SetupNote src={src} />
+      {t && !src?.data?.viewsKnown && (
+        <p className={s.note}>
+          Meta isn&apos;t sharing view counts with the Desk yet, so views show as —, not 0.
+          {src?.data?.insightsError ? ` Meta says: "${src.data.insightsError}".` : ""} Fix: make a new Page token with the
+          instagram_manage_insights and read_insights permissions and paste it as META_PAGE_TOKEN in Vercel.
+        </p>
+      )}
       {t && (
         <>
           <div className={s.miniStats}>
             <div>
-              <span className={s.statMid}><Count value={views} /></span>
+              <span className={s.statMid}>{src?.data?.viewsKnown ? <Count value={views} /> : "—"}</span>
               <span className="muted">views, all time</span>
             </div>
             <div>
-              <span className={s.statMid}><Count value={ig?.views || 0} /></span>
+              <span className={s.statMid}>{src?.data?.viewsKnown ? <Count value={ig?.views || 0} /> : "—"}</span>
               <span className="muted">Instagram</span>
             </div>
             <div>
-              <span className={s.statMid}><Count value={fb?.views || 0} /></span>
+              <span className={s.statMid}>{src?.data?.viewsKnown ? <Count value={fb?.views || 0} /> : "—"}</span>
               <span className="muted">Facebook</span>
             </div>
             <div>
@@ -319,7 +326,7 @@ function AllTimeCard({ src }: { src?: Source<MetaData> }) {
                   <span className="muted">{r.note}</span>
                 ) : (
                   <span>
-                    <strong>{(r.v || 0).toLocaleString("en-ZA")}</strong> <span className="muted">views · {r.posts} posts · {(r.likes || 0).toLocaleString("en-ZA")} likes</span>
+                    <strong>{src?.data?.viewsKnown ? (r.v || 0).toLocaleString("en-ZA") : "—"}</strong> <span className="muted">views · {r.posts} posts · {(r.likes || 0).toLocaleString("en-ZA")} likes</span>
                   </span>
                 )}
               </li>
