@@ -18,7 +18,38 @@ export type Post = {
   campaign?: string;
 };
 
-export type MetaData = { posts: Post[]; followers?: number; igUsername?: string };
+export type Totals = { posts: number; views: number; likes: number; comments: number; shares: number };
+/** posts = every post found (newest first); totals = all-time sums over every post Meta returns, per platform. */
+export type MetaData = { posts: Post[]; followers?: number; igUsername?: string; totals?: { instagram: Totals; facebook: Totals } };
+
+/** Follow Graph API paging up to `max` items. */
+async function all(path: string, token: string, max = 200): Promise<any[]> {
+  const out: any[] = [];
+  let r = await get(path, token);
+  while (true) {
+    out.push(...(r.data || []));
+    const next: string | undefined = r.paging?.next;
+    if (!next || out.length >= max) break;
+    const res = await fetch(next, { next: { revalidate: 900 } });
+    r = await res.json();
+    if (!res.ok || r.error) break;
+  }
+  return out.slice(0, max);
+}
+
+function sum(posts: Post[], platform: Post["platform"]): Totals {
+  const t: Totals = { posts: 0, views: 0, likes: 0, comments: 0, shares: 0 };
+  for (const p of posts) {
+    if (p.platform !== platform) continue;
+    const m = p.metrics;
+    t.posts++;
+    t.views += m.views || 0;
+    t.likes += (m.likes ?? m.reactions_by_type_total) || 0;
+    t.comments += m.comments || 0;
+    t.shares += m.shares || 0;
+  }
+  return t;
+}
 
 async function get(path: string, token: string): Promise<any> {
   const sep = path.includes("?") ? "&" : "?";
@@ -61,7 +92,7 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
   try {
     const posts: Post[] = [];
     const acct = await get(`/${ig}?fields=username,followers_count`, token).catch(() => null);
-    const media = await get(`/${ig}/media?fields=id,caption,timestamp,permalink,thumbnail_url,media_url,media_type,like_count,comments_count&limit=20`, token);
+    const media = { data: await all(`/${ig}/media?fields=id,caption,timestamp,permalink,thumbnail_url,media_url,media_type,like_count,comments_count&limit=50`, token) };
     const igPosts = await Promise.all(
       (media.data || []).map(async (m: any) => ({
         platform: "instagram" as const,
@@ -78,7 +109,7 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
     posts.push(...igPosts);
 
     try {
-      const vids = await get(`/${page}/videos?fields=id,description,created_time,permalink_url,picture&limit=20`, token);
+      const vids = { data: await all(`/${page}/videos?fields=id,description,created_time,permalink_url,picture&limit=50`, token) };
       const fbPosts = await Promise.all(
         (vids.data || []).map(async (v: any) => {
           let metrics: Record<string, number> = {};
@@ -110,7 +141,8 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
     }
 
     posts.sort((a, b) => (a.at < b.at ? 1 : -1));
-    return { status: "live", data: { posts, followers: acct?.followers_count, igUsername: acct?.username }, updatedAt: Date.now() };
+    const totals = { instagram: sum(posts, "instagram"), facebook: sum(posts, "facebook") };
+    return { status: "live", data: { posts, followers: acct?.followers_count, igUsername: acct?.username, totals }, updatedAt: Date.now() };
   } catch (e) {
     return failed(e, "Meta Graph API");
   }

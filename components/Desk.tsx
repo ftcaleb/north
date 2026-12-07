@@ -227,6 +227,7 @@ export function Desk() {
           <BarList rows={stats?.pages || []} empty="no page views in this range" />
         </Card>
 
+        <AllTimeCard src={sources?.meta} />
         <PostsCard src={sources?.meta} campaigns={stats?.campaigns || []} />
 
         <LeadsCard src={sources?.leads} />
@@ -265,6 +266,66 @@ function Status({ src }: { src?: Source<unknown> }) {
 function SetupNote({ src }: { src?: Source<unknown> }) {
   if (!src || src.status === "live") return null;
   return <p className={s.note}>{src.note}</p>;
+}
+
+/** All-time views across every Instagram and Facebook post Meta returns (TikTok, X and LinkedIn need platform approvals first). */
+function AllTimeCard({ src }: { src?: Source<MetaData> }) {
+  const t = src?.data?.totals;
+  const ig = t?.instagram, fb = t?.facebook;
+  const views = (ig?.views || 0) + (fb?.views || 0);
+  const rows: { k: string; name: string; v?: number; posts?: number; likes?: number; note?: string }[] = [
+    { k: "instagram", name: "Instagram", v: ig?.views, posts: ig?.posts, likes: ig?.likes },
+    { k: "facebook", name: "Facebook", v: fb?.views, posts: fb?.posts, likes: fb?.likes },
+    { k: "tiktok", name: "TikTok", note: "not connected yet" },
+    { k: "x", name: "X", note: "not connected yet" },
+    { k: "linkedin", name: "LinkedIn", note: "not connected yet" },
+  ];
+  return (
+    <Card
+      title="all-time views · socials"
+      className={s.span12}
+      aside={<Status src={src} />}
+      hint="Every post Meta returns for the account, added up (views as Meta counts them). TikTok, X and LinkedIn need their own stats access before they can be added."
+    >
+      <SetupNote src={src} />
+      {t && (
+        <>
+          <div className={s.miniStats}>
+            <div>
+              <span className={s.statMid}><Count value={views} /></span>
+              <span className="muted">views, all time</span>
+            </div>
+            <div>
+              <span className={s.statMid}><Count value={ig?.views || 0} /></span>
+              <span className="muted">Instagram</span>
+            </div>
+            <div>
+              <span className={s.statMid}><Count value={fb?.views || 0} /></span>
+              <span className="muted">Facebook</span>
+            </div>
+            <div>
+              <span className={s.statMid}><Count value={(ig?.posts || 0) + (fb?.posts || 0)} /></span>
+              <span className="muted">posts counted</span>
+            </div>
+          </div>
+          <ul className={s.allTime}>
+            {rows.map((r) => (
+              <li key={r.k}>
+                <span className={s.platform}><SocialIcon k={r.k} size={20} /> {r.name}</span>
+                {r.note ? (
+                  <span className="muted">{r.note}</span>
+                ) : (
+                  <span>
+                    <strong>{(r.v || 0).toLocaleString("en-ZA")}</strong> <span className="muted">views · {r.posts} posts · {(r.likes || 0).toLocaleString("en-ZA")} likes</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
 }
 
 function PostsCard({ src, campaigns }: { src?: Source<MetaData>; campaigns: { key: string; n: number; briefs?: number }[] }) {
