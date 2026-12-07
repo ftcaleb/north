@@ -8,6 +8,7 @@ import type { Lead } from "@/lib/sources/leads";
 import type { SpeedRun } from "@/lib/sources/speed";
 import type { SearchData } from "@/lib/sources/search";
 import type { VercelData } from "@/lib/sources/vercel";
+import type { InboxThread, ThreadDetail } from "@/lib/inbox";
 import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart, SocialIcon } from "./bits";
 import { Notify } from "./Notify";
 import s from "./desk.module.css";
@@ -231,6 +232,7 @@ export function Desk() {
         <PostsCard src={sources?.meta} campaigns={stats?.campaigns || []} />
 
         <LeadsCard src={sources?.leads} />
+        <InboxCard />
 
         <Card title="countries" className={s.span4}>
           <BarList rows={stats?.countries || []} empty="—" label={(k) => `${flag(k)} ${countryName(k)}`} />
@@ -323,6 +325,161 @@ function AllTimeCard({ src }: { src?: Source<MetaData> }) {
             ))}
           </ul>
         </>
+      )}
+    </Card>
+  );
+}
+
+/** info@northtech.africa from the Desk: newest threads, open one, reply (with a confirm step) through the lead sheet's script. */
+function InboxCard() {
+  const [threads, setThreads] = useState<InboxThread[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [setup, setSetup] = useState<string | null>(null);
+  const [open, setOpen] = useState<ThreadDetail | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/inbox", { cache: "no-store" });
+      if (r.status === 401) return location.assign("/login");
+      const j = await r.json();
+      if (j.ok) {
+        setThreads(j.threads);
+        setErr(null);
+        setSetup(null);
+      } else {
+        setErr(j.error || null);
+        setSetup(j.setup || null);
+      }
+    } catch {
+      setErr("couldn't reach the inbox");
+    }
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 120_000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const openThread = async (id: string) => {
+    setLoadingId(id);
+    setSent(null);
+    setConfirm(false);
+    setText("");
+    try {
+      const r = await fetch(`/api/inbox?id=${encodeURIComponent(id)}`, { cache: "no-store" });
+      const j = await r.json();
+      if (j.ok) setOpen(j.thread);
+      else setErr(j.error || "couldn't open the thread");
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  const lastOther = open ? [...open.messages].reverse().find((m) => !m.mine) : undefined;
+  const send = async () => {
+    if (!open) return;
+    setSending(true);
+    try {
+      const r = await fetch("/api/inbox", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: open.id, text }) });
+      const j = await r.json();
+      if (j.ok) {
+        setSent(`sent to ${j.to}`);
+        setText("");
+        setConfirm(false);
+        openThread(open.id);
+        load();
+      } else setErr(j.error || "the reply didn't send");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Card title="inbox · info@northtech.africa" className={s.span12} hint="Newest threads in the inbox. Replies go out from the inbox itself, to the last person who wrote, after you confirm.">
+      {setup && <p className={s.note}>{setup}</p>}
+      {err && !setup && <p className={s.note}>{err}</p>}
+      {!threads && !err && !setup && <p className={s.empty}>loading the inbox…</p>}
+      {threads && !threads.length && <p className={s.empty}>the inbox is empty.</p>}
+      {threads && threads.length > 0 && (
+        <div className={s.inbox}>
+          <ul className={s.inboxList}>
+            {threads.map((t) => (
+              <li key={t.id}>
+                <button className={open?.id === t.id ? s.inboxRowOn : s.inboxRow} onClick={() => openThread(t.id)} aria-pressed={open?.id === t.id}>
+                  <span className={s.inboxTop}>
+                    <strong className={t.unread ? s.inboxUnread : undefined}>{t.from.replace(/<.*>/, "").trim() || t.from}</strong>
+                    <span className="muted">{ago(Date.parse(t.date), Date.now())}</span>
+                  </span>
+                  <span className={s.inboxSubject}>
+                    {t.subject}
+                    {t.count > 1 ? ` (${t.count})` : ""}
+                  </span>
+                  <span className={s.inboxSnippet}>{loadingId === t.id ? "opening…" : t.snippet}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className={s.inboxThread}>
+            {!open && <p className={s.empty}>open a thread to read it and reply.</p>}
+            {open && (
+              <>
+                <h3 className={s.inboxH}>{open.subject}</h3>
+                <ol className={s.inboxMsgs}>
+                  {open.messages.map((m, i) => (
+                    <li key={i} className={m.mine ? s.msgMine : s.msg}>
+                      <span className={s.inboxTop}>
+                        <strong>{m.mine ? "you" : m.from.replace(/<.*>/, "").trim() || m.from}</strong>
+                        <span className="muted">{new Date(m.date).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" })}</span>
+                      </span>
+                      <p className={s.msgText}>{m.text}</p>
+                    </li>
+                  ))}
+                </ol>
+                {lastOther ? (
+                  <div className={s.compose}>
+                    <textarea
+                      className={s.composeBox}
+                      value={text}
+                      onChange={(e) => {
+                        setText(e.target.value);
+                        setConfirm(false);
+                        setSent(null);
+                      }}
+                      rows={5}
+                      placeholder={`Reply to ${lastOther.from.replace(/<.*>/, "").trim()}…`}
+                      maxLength={5000}
+                    />
+                    <div className={s.composeBar}>
+                      {sent && <span className={s.chipLive}>{sent}</span>}
+                      {!confirm ? (
+                        <button className={s.btn} disabled={text.trim().length < 2 || sending} onClick={() => setConfirm(true)}>
+                          reply
+                        </button>
+                      ) : (
+                        <>
+                          <span className="muted">send to {lastOther.from}?</span>
+                          <button className={s.btnGhost} onClick={() => setConfirm(false)} disabled={sending}>
+                            cancel
+                          </button>
+                          <button className={s.btn} onClick={send} disabled={sending}>
+                            {sending ? "sending…" : "yes, send"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className={s.note}>only your own messages in this thread, nothing to reply to.</p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
       )}
     </Card>
   );

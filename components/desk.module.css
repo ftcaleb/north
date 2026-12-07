@@ -211,3 +211,32 @@
 /* all-time social views */
 .allTime { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .allTime li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+
+/* inbox */
+.inbox { display: grid; grid-template-columns: minmax(260px, 2fr) 3fr; gap: 16px; min-height: 320px; }
+.inboxList { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; }
+.inboxRow, .inboxRowOn { width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; background: transparent; }
+.inboxRow:hover { background: var(--glass-bg-hover); }
+.inboxRowOn { background: var(--glass-bg-hover); border-color: var(--line); }
+.inboxTop { display: flex; justify-content: space-between; gap: 10px; font-size: var(--ui-size-sm); }
+.inboxTop strong { font-weight: 400; color: var(--fog); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inboxUnread { color: var(--light) !important; }
+.inboxSubject { color: var(--light); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inboxSnippet { color: var(--fog); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inboxThread { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.inboxH { margin: 0; font-weight: 400; font-size: 16px; color: var(--light); }
+.inboxMsgs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow: auto; overscroll-behavior: contain; }
+.msg, .msgMine { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); }
+.msgMine { background: rgba(237, 238, 240, 0.05); }
+.msgText { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.5; color: var(--light); }
+.compose { display: flex; flex-direction: column; gap: 8px; }
+.composeBox { width: 100%; box-sizing: border-box; resize: vertical; min-height: 110px; padding: 12px; border-radius: 12px; border: var(--glass-border); background: rgba(0, 0, 0, 0.25); color: var(--light); font: inherit; font-size: 16px; line-height: 1.5; }
+.composeBar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.btn, .btnGhost { font: inherit; font-size: var(--ui-size-sm); padding: 8px 16px; border-radius: 999px; cursor: pointer; border: var(--glass-border); }
+.btn { background: var(--light); color: var(--abyss); }
+.btnGhost { background: transparent; color: var(--fog); }
+.btn:disabled, .btnGhost:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 720px) {
+  .inbox { grid-template-columns: 1fr; }
+  .inboxList { max-height: 300px; }
+}
