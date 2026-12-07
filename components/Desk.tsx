@@ -9,6 +9,7 @@ import type { SpeedRun } from "@/lib/sources/speed";
 import type { SearchData } from "@/lib/sources/search";
 import type { VercelData } from "@/lib/sources/vercel";
 import type { InboxThread, ThreadDetail } from "@/lib/inbox";
+import { suggestReplies, type Suggestion } from "@/lib/replies";
 import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart, SocialIcon } from "./bits";
 import { Notify } from "./Notify";
 import s from "./desk.module.css";
@@ -341,9 +342,7 @@ function InboxCard() {
   const [confirm, setConfirm] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
-  const [sugs, setSugs] = useState<{ label: string; text: string }[] | null>(null);
-  const [sugBusy, setSugBusy] = useState(false);
-  const [sugErr, setSugErr] = useState<string | null>(null);
+  const [sugs, setSugs] = useState<Suggestion[] | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -374,7 +373,6 @@ function InboxCard() {
     setConfirm(false);
     setText("");
     setSugs(null);
-    setSugErr(null);
     try {
       const r = await fetch(`/api/inbox?id=${encodeURIComponent(id)}`, { cache: "no-store" });
       const j = await r.json();
@@ -385,21 +383,15 @@ function InboxCard() {
     }
   };
 
-  const suggest = async () => {
-    if (!open) return;
-    setSugBusy(true);
-    setSugErr(null);
-    try {
-      const r = await fetch("/api/inbox/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: open.id }) });
-      const j = await r.json();
-      if (j.ok) setSugs(j.suggestions);
-      else setSugErr(j.error || "no suggestions");
-    } catch {
-      setSugErr("couldn't reach the suggestions");
-    } finally {
-      setSugBusy(false);
-    }
+  const suggest = () => {
+    if (open) setSugs(suggestReplies(open));
   };
+  useEffect(() => {
+    if (!sugs) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setSugs(null);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [sugs]);
 
   const lastOther = open ? [...open.messages].reverse().find((m) => !m.mine) : undefined;
   const send = async () => {
@@ -464,25 +456,41 @@ function InboxCard() {
                 {lastOther ? (
                   <div className={s.compose}>
                     <div className={s.sugBar}>
-                      <button className={s.btnGhost} onClick={suggest} disabled={sugBusy}>
-                        {sugBusy ? "writing suggestions…" : sugs ? "new suggestions" : "suggest replies"}
+                      <button className={s.btnGhost} onClick={suggest}>
+                        suggested replies
                       </button>
-                      {sugs?.map((x, i) => (
-                        <button
-                          key={i}
-                          className={s.sugChip}
-                          title={x.text}
-                          onClick={() => {
-                            setText(x.text);
-                            setConfirm(false);
-                            setSent(null);
-                          }}
-                        >
-                          {x.label}
-                        </button>
-                      ))}
                     </div>
-                    {sugErr && <p className={s.note}>{sugErr}</p>}
+                    {sugs && (
+                      <div className={s.modalBack} onMouseDown={(e) => e.target === e.currentTarget && setSugs(null)}>
+                        <div className={s.modal} role="dialog" aria-modal="true" aria-label="suggested replies">
+                          <div className={s.modalHead}>
+                            <strong>suggested replies</strong>
+                            <button className={s.btnGhost} onClick={() => setSugs(null)} aria-label="close">
+                              close
+                            </button>
+                          </div>
+                          <p className={s.note}>pick one: it goes into the reply box for you to edit. nothing is sent until you press reply and confirm.</p>
+                          <ul className={s.sugList}>
+                            {sugs.map((x, i) => (
+                              <li key={i}>
+                                <button
+                                  className={s.sugCard}
+                                  onClick={() => {
+                                    setText(x.text);
+                                    setConfirm(false);
+                                    setSent(null);
+                                    setSugs(null);
+                                  }}
+                                >
+                                  <span className={s.sugLabel}>{x.label}</span>
+                                  <span className={s.sugText}>{x.text}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
                     <textarea
                       className={s.composeBox}
                       value={text}
