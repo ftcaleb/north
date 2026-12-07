@@ -451,7 +451,7 @@ function InboxCard() {
                         setSent(null);
                       }}
                       rows={5}
-                      placeholder={`Reply to ${lastOther.from.replace(/<.*>/, "").trim()}…`}
+                      placeholder={`Reply to ${(lastOther.replyTo || lastOther.from).replace(/<.*>/, "").trim() || lastOther.replyTo || lastOther.from}…`}
                       maxLength={5000}
                     />
                     <div className={s.composeBar}>
@@ -462,7 +462,7 @@ function InboxCard() {
                         </button>
                       ) : (
                         <>
-                          <span className="muted">send to {lastOther.from}?</span>
+                          <span className="muted">send to {lastOther.replyTo || lastOther.from}?</span>
                           <button className={s.btnGhost} onClick={() => setConfirm(false)} disabled={sending}>
                             cancel
                           </button>

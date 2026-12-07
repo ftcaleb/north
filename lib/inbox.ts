@@ -4,7 +4,7 @@
  * Needs Inbox.gs + three lines in doPost (the-studio docs/leads/Inbox.gs), deployed as a new version.
  */
 export type InboxThread = { id: string; subject: string; from: string; date: string; unread: boolean; count: number; snippet: string };
-export type InboxMessage = { from: string; to: string; date: string; text: string; mine: boolean };
+export type InboxMessage = { from: string; to: string; date: string; text: string; mine: boolean; replyTo?: string };
 export type ThreadDetail = { id: string; subject: string; messages: InboxMessage[] };
 
 export async function callScript<T = any>(action: string, extra: Record<string, unknown> = {}): Promise<T> {
