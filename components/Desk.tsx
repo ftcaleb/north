@@ -341,6 +341,9 @@ function InboxCard() {
   const [confirm, setConfirm] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [sugs, setSugs] = useState<{ label: string; text: string }[] | null>(null);
+  const [sugBusy, setSugBusy] = useState(false);
+  const [sugErr, setSugErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -370,6 +373,8 @@ function InboxCard() {
     setSent(null);
     setConfirm(false);
     setText("");
+    setSugs(null);
+    setSugErr(null);
     try {
       const r = await fetch(`/api/inbox?id=${encodeURIComponent(id)}`, { cache: "no-store" });
       const j = await r.json();
@@ -377,6 +382,22 @@ function InboxCard() {
       else setErr(j.error || "couldn't open the thread");
     } finally {
       setLoadingId(null);
+    }
+  };
+
+  const suggest = async () => {
+    if (!open) return;
+    setSugBusy(true);
+    setSugErr(null);
+    try {
+      const r = await fetch("/api/inbox/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: open.id }) });
+      const j = await r.json();
+      if (j.ok) setSugs(j.suggestions);
+      else setSugErr(j.error || "no suggestions");
+    } catch {
+      setSugErr("couldn't reach the suggestions");
+    } finally {
+      setSugBusy(false);
     }
   };
 
@@ -442,6 +463,26 @@ function InboxCard() {
                 </ol>
                 {lastOther ? (
                   <div className={s.compose}>
+                    <div className={s.sugBar}>
+                      <button className={s.btnGhost} onClick={suggest} disabled={sugBusy}>
+                        {sugBusy ? "writing suggestions…" : sugs ? "new suggestions" : "suggest replies"}
+                      </button>
+                      {sugs?.map((x, i) => (
+                        <button
+                          key={i}
+                          className={s.sugChip}
+                          title={x.text}
+                          onClick={() => {
+                            setText(x.text);
+                            setConfirm(false);
+                            setSent(null);
+                          }}
+                        >
+                          {x.label}
+                        </button>
+                      ))}
+                    </div>
+                    {sugErr && <p className={s.note}>{sugErr}</p>}
                     <textarea
                       className={s.composeBox}
                       value={text}

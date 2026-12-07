@@ -240,3 +240,6 @@
   .inbox { grid-template-columns: 1fr; }
   .inboxList { max-height: 300px; }
 }
+.sugBar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sugChip { font: inherit; font-size: var(--ui-size-sm); padding: 6px 12px; border-radius: 999px; cursor: pointer; border: 1px solid var(--line); background: rgba(237, 238, 240, 0.06); color: var(--light); }
+.sugChip:hover { background: var(--glass-bg-hover); }
