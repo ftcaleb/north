@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Stats } from "@/lib/stats";
+import { aiSource } from "@/lib/classify";
 import type { Source } from "@/lib/sources/types";
 import type { MetaData } from "@/lib/sources/meta";
 import type { Lead } from "@/lib/sources/leads";
@@ -36,6 +37,11 @@ const SOURCE_NAMES: Record<string, string> = {
   tiktok: "TikTok",
   google: "Google search",
   "bing.com": "Bing",
+  "chatgpt.com": "ChatGPT",
+  "perplexity.ai": "Perplexity",
+  gemini: "Gemini",
+  copilot: "Copilot",
+  "claude.ai": "Claude",
   direct: "Direct / apps",
   "google.com": "Google search",
   "t.co": "X",
@@ -247,6 +253,7 @@ export function Desk() {
 
         <SearchCard src={sources?.search} />
         <SpeedCard src={sources?.speed} />
+        <AiCard rows={stats?.sources || []} rangeLabel={rangeLabel} />
         <Connections stats={stats} sources={sources} vercel={vercel} />
       </div>
 
@@ -752,6 +759,36 @@ function SearchCard({ src }: { src?: Source<SearchData> }) {
           </p>
         </>
       )}
+    </Card>
+  );
+}
+
+function AiCard({ rows, rangeLabel }: { rows: { key: string; n: number; briefs?: number }[]; rangeLabel: string }) {
+  const by = new Map<string, { key: string; n: number; briefs: number }>();
+  for (const r of rows) {
+    const k = aiSource(r.key);
+    if (!k) continue;
+    const cur = by.get(k) || { key: k, n: 0, briefs: 0 };
+    cur.n += r.n;
+    cur.briefs += r.briefs || 0;
+    by.set(k, cur);
+  }
+  const list = [...by.values()].sort((a, b) => b.n - a.n);
+  const visits = list.reduce((t, r) => t + r.n, 0);
+  const briefs = list.reduce((t, r) => t + r.briefs, 0);
+  return (
+    <Card title="AI assistants" className={s.span12} hint="Visits that came from ChatGPT, Perplexity, Gemini, Copilot or Claude (by the site that sent them, or ChatGPT's utm_source). This is how we see the GEO work landing.">
+      <div className={s.miniStats}>
+        <div>
+          <span className={s.statMid}>{visits}</span>
+          <span className="muted">visits · {rangeLabel}</span>
+        </div>
+        <div>
+          <span className={s.statMid}>{briefs}</span>
+          <span className="muted">enquiries</span>
+        </div>
+      </div>
+      <BarList rows={list} empty="no visits from AI assistants in this range yet" label={(k) => srcName(k)} />
     </Card>
   );
 }

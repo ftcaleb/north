@@ -42,6 +42,12 @@ export function refHost(ref: string, ownHosts: string[]): string {
   if (/(^|\.)linkedin\.com$|^lnkd\.in$/.test(host)) return "linkedin.com";
   if (/^t\.co$|(^|\.)x\.com$|(^|\.)twitter\.com$/.test(host)) return "x.com";
   if (/(^|\.)tiktok\.com$/.test(host)) return "tiktok.com";
+  // AI assistants first: gemini.google.com would otherwise count as Google search (GEO roadmap, 8 Dec 2026).
+  if (/(^|\.)chatgpt\.com$|(^|\.)openai\.com$/.test(host)) return "chatgpt.com";
+  if (/(^|\.)perplexity\.ai$/.test(host)) return "perplexity.ai";
+  if (/^(gemini|bard)\.google\.com$/.test(host)) return "gemini";
+  if (/^copilot\.microsoft\.com$|^copilot\.cloud\.microsoft$/.test(host)) return "copilot";
+  if (/(^|\.)claude\.ai$/.test(host)) return "claude.ai";
   if (/(^|\.)google\.[a-z.]+$/.test(host)) return "google";
   if (/(^|\.)bing\.com$/.test(host)) return "bing.com";
   return host;
@@ -60,4 +66,18 @@ export function cleanPath(p: unknown): string {
   const s = clean(p, 200);
   const path = s.split(/[?#]/)[0] || "/";
   return path.startsWith("/") ? path : "/" + path;
+}
+
+/**
+ * Visits sent by an AI assistant, by referrer or by the utm_source it adds to its links (ChatGPT adds
+ * utm_source=chatgpt.com). Used by the Desk's "AI assistants" card.
+ */
+const AI_KEYS = /^(chatgpt(\.com)?|openai|perplexity(\.ai)?|gemini|copilot|claude(\.ai)?)$/;
+export function aiSource(key: string): string | null {
+  const k = key.toLowerCase();
+  if (!AI_KEYS.test(k)) return null;
+  if (k.startsWith("chatgpt") || k === "openai") return "chatgpt.com";
+  if (k.startsWith("perplexity")) return "perplexity.ai";
+  if (k.startsWith("claude")) return "claude.ai";
+  return k;
 }
