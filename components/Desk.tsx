@@ -4,18 +4,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Stats } from "@/lib/stats";
 import { aiSource } from "@/lib/classify";
 import type { Source } from "@/lib/sources/types";
-import type { MetaData } from "@/lib/sources/meta";
+import type { MetaData, Post } from "@/lib/sources/meta";
+import type { ThreadsData } from "@/lib/sources/threads";
+import type { SocialComment } from "@/lib/comments";
 import type { Lead } from "@/lib/sources/leads";
 import type { SpeedRun } from "@/lib/sources/speed";
 import type { SearchData } from "@/lib/sources/search";
 import type { VercelData } from "@/lib/sources/vercel";
 import type { InboxThread, ThreadDetail } from "@/lib/inbox";
-import { suggestReplies, type Suggestion } from "@/lib/replies";
+import { suggestCommentReplies, suggestReplies, type Suggestion } from "@/lib/replies";
 import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart, SocialIcon } from "./bits";
 import { Notify } from "./Notify";
 import s from "./desk.module.css";
 
-type Sources = { meta: Source<MetaData>; leads: Source<Lead[]>; speed: Source<SpeedRun[]>; search: Source<SearchData> };
+type Sources = { meta: Source<MetaData>; threads?: Source<ThreadsData>; leads: Source<Lead[]>; speed: Source<SpeedRun[]>; search: Source<SearchData> };
 
 const RANGES = [
   { n: 1, label: "today" },
@@ -235,8 +237,9 @@ export function Desk() {
           <BarList rows={stats?.pages || []} empty="no page views in this range" />
         </Card>
 
-        <AllTimeCard src={sources?.meta} />
-        <PostsCard src={sources?.meta} campaigns={stats?.campaigns || []} />
+        <AllTimeCard meta={sources?.meta} threads={sources?.threads} />
+        <PostsCard meta={sources?.meta} threads={sources?.threads} campaigns={stats?.campaigns || []} />
+        <CommentsCard />
 
         <LeadsCard src={sources?.leads} />
         <InboxCard />
@@ -278,64 +281,103 @@ function SetupNote({ src }: { src?: Source<unknown> }) {
   return <p className={s.note}>{src.note}</p>;
 }
 
-/** All-time views across every Instagram and Facebook post Meta returns (TikTok, X and LinkedIn need platform approvals first). */
-function AllTimeCard({ src }: { src?: Source<MetaData> }) {
-  const t = src?.data?.totals;
-  const ig = t?.instagram, fb = t?.facebook;
-  const views = (ig?.views || 0) + (fb?.views || 0);
-  const rows: { k: string; name: string; v?: number; posts?: number; likes?: number; note?: string }[] = [
-    { k: "instagram", name: "Instagram", v: ig?.views, posts: ig?.posts, likes: ig?.likes },
-    { k: "facebook", name: "Facebook", v: fb?.views, posts: fb?.posts, likes: fb?.likes },
-    { k: "tiktok", name: "TikTok", note: "not connected yet" },
-    { k: "x", name: "X", note: "not connected yet" },
-    { k: "linkedin", name: "LinkedIn", note: "not connected yet" },
+const DAY = 86_400_000;
+type Plat = "instagram" | "facebook" | "threads";
+const PLAT_NAME: Record<Plat, string> = { instagram: "Instagram", facebook: "Facebook", threads: "Threads" };
+const fmt = (n: number) => n.toLocaleString("en-ZA");
+
+/** Every post from Instagram, Facebook and Threads, newest first. */
+function allPosts(meta?: Source<MetaData>, threads?: Source<ThreadsData>): Post[] {
+  return [...(meta?.data?.posts || []), ...(threads?.data?.posts || [])].sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+
+/** All-time and 30-day views per platform: every post Meta and Threads return, added up. TikTok, X and LinkedIn are posted via Buffer and not connected. */
+function AllTimeCard({ meta, threads }: { meta?: Source<MetaData>; threads?: Source<ThreadsData> }) {
+  const since = Date.now() - 30 * DAY;
+  const posts = allPosts(meta, threads);
+  const plats: { k: Plat; src?: Source<unknown>; known: boolean }[] = [
+    { k: "instagram", src: meta, known: !!meta?.data?.viewsKnown },
+    { k: "facebook", src: meta, known: !!meta?.data?.posts.some((p) => p.platform === "facebook" && p.metrics.views !== undefined) },
+    { k: "threads", src: threads, known: !!threads?.data?.posts.some((p) => p.metrics.views !== undefined) },
   ];
+  const rows = plats.map((p) => {
+    const mine = posts.filter((x) => x.platform === p.k);
+    const recent = mine.filter((x) => Date.parse(x.at) >= since);
+    const add = (list: Post[], k: string) => list.reduce((t, x) => t + (x.metrics[k] || 0), 0);
+    return { ...p, live: p.src?.status === "live", posts: mine.length, views: add(mine, "views"), views30: add(recent, "views"), posts30: recent.length, likes30: add(recent, "likes") };
+  });
+  const live = rows.filter((r) => r.live && r.known);
+  const total = live.reduce((t, r) => t + r.views, 0);
+  const total30 = live.reduce((t, r) => t + r.views30, 0);
+  const posts30 = rows.reduce((t, r) => t + r.posts30, 0);
+  const loading = !meta && !threads;
   return (
     <Card
-      title="all-time views · socials"
+      title="views · socials"
       className={s.span12}
-      aside={<Status src={src} />}
-      hint="Every post Meta returns for the account, added up (views as Meta counts them). TikTok, X and LinkedIn need their own stats access before they can be added."
+      aside={<Status src={meta} />}
+      hint="Views as each platform counts them, added up over every post it returns (all time) and over posts from the last 30 days. Refreshed about every 10 minutes."
     >
-      <SetupNote src={src} />
-      {t && !src?.data?.viewsKnown && (
+      <SetupNote src={meta} />
+      <SetupNote src={threads} />
+      {meta?.data && !meta.data.viewsKnown && (
         <p className={s.note}>
-          Meta isn&apos;t sharing view counts with the Desk yet, so views show as —, not 0.
-          {src?.data?.insightsError ? ` Meta says: "${src.data.insightsError}".` : ""} Fix: make a new Page token with the
-          instagram_manage_insights and read_insights permissions and paste it as META_PAGE_TOKEN in Vercel.
+          Meta isn&apos;t sharing Instagram view counts with the Desk, so they show as —, not 0.
+          {meta.data.insightsError ? ` Meta says: "${meta.data.insightsError}".` : ""}
         </p>
       )}
-      {t && (
+      {threads?.data?.tokenNote && <p className={s.note}>{threads.data.tokenNote}</p>}
+      {loading ? (
+        <p className={s.empty}>loading…</p>
+      ) : (
         <>
           <div className={s.miniStats}>
             <div>
-              <span className={s.statMid}>{src?.data?.viewsKnown ? <Count value={views} /> : "—"}</span>
+              <span className={s.statMid}>{live.length ? <Count value={total} /> : "—"}</span>
               <span className="muted">views, all time</span>
             </div>
             <div>
-              <span className={s.statMid}>{src?.data?.viewsKnown ? <Count value={ig?.views || 0} /> : "—"}</span>
-              <span className="muted">Instagram</span>
+              <span className={s.statMid}>{live.length ? <Count value={total30} /> : "—"}</span>
+              <span className="muted">views, last 30 days</span>
             </div>
             <div>
-              <span className={s.statMid}>{src?.data?.viewsKnown ? <Count value={fb?.views || 0} /> : "—"}</span>
-              <span className="muted">Facebook</span>
+              <span className={s.statMid}>
+                <Count value={posts30} />
+              </span>
+              <span className="muted">posts in 30 days</span>
             </div>
             <div>
-              <span className={s.statMid}><Count value={(ig?.posts || 0) + (fb?.posts || 0)} /></span>
+              <span className={s.statMid}>
+                <Count value={posts.length} />
+              </span>
               <span className="muted">posts counted</span>
             </div>
           </div>
           <ul className={s.allTime}>
             {rows.map((r) => (
               <li key={r.k}>
-                <span className={s.platform}><SocialIcon k={r.k} size={20} /> {r.name}</span>
-                {r.note ? (
-                  <span className="muted">{r.note}</span>
+                <span className={s.platform}>
+                  <SocialIcon k={r.k} size={20} /> {PLAT_NAME[r.k]}
+                </span>
+                {!r.live ? (
+                  <span className="muted">{r.src ? (r.src.status === "needs-setup" ? "needs setup" : "not loading, see connections") : "loading"}</span>
                 ) : (
                   <span>
-                    <strong>{src?.data?.viewsKnown ? (r.v || 0).toLocaleString("en-ZA") : "—"}</strong> <span className="muted">views · {r.posts} posts · {(r.likes || 0).toLocaleString("en-ZA")} likes</span>
+                    <strong>{r.known ? fmt(r.views) : "—"}</strong> <span className="muted">all time · </span>
+                    <strong>{r.known ? fmt(r.views30) : "—"}</strong>{" "}
+                    <span className="muted">
+                      30 days · {r.posts} posts · {fmt(r.likes30)} likes in 30 days
+                    </span>
                   </span>
                 )}
+              </li>
+            ))}
+            {(["tiktok", "x", "linkedin"] as const).map((k) => (
+              <li key={k}>
+                <span className={s.platform}>
+                  <SocialIcon k={k} size={20} /> {k === "tiktok" ? "TikTok" : k === "x" ? "X" : "LinkedIn"}
+                </span>
+                <span className="muted">not connected (posted via Buffer)</span>
               </li>
             ))}
           </ul>
@@ -548,62 +590,78 @@ function InboxCard() {
   );
 }
 
-function PostsCard({ src, campaigns }: { src?: Source<MetaData>; campaigns: { key: string; n: number; briefs?: number }[] }) {
+/** Posts from the last 30 days on Instagram, Facebook and Threads, newest first; the three with the most views are marked. */
+function PostsCard({ meta, threads, campaigns }: { meta?: Source<MetaData>; threads?: Source<ThreadsData>; campaigns: { key: string; n: number; briefs?: number }[] }) {
   const clicks = new Map(campaigns.map((c) => [c.key, c]));
-  const posts = src?.data?.posts || [];
+  const since = Date.now() - 30 * DAY;
+  const posts = allPosts(meta, threads).filter((p) => Date.parse(p.at) >= since);
+  const top = new Set(
+    [...posts]
+      .filter((p) => (p.metrics.views || 0) > 0)
+      .sort((a, b) => (b.metrics.views || 0) - (a.metrics.views || 0))
+      .slice(0, 3)
+      .map((p) => p.platform + p.id),
+  );
+  const v = (p: Post, k: string) => (p.metrics[k] !== undefined ? fmt(p.metrics[k]) : "—");
+  const date = (p: Post) => new Date(p.at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
+  const live = meta?.status === "live" || threads?.status === "live";
   return (
-    <Card title="posts that work" className={s.span12} aside={<Status src={src} />} hint="Instagram & Facebook numbers from Meta; site visits and enquiries matched by the post's utm_campaign">
-      <SetupNote src={src} />
-      {src?.status === "live" && !posts.length && <p className={s.empty}>no posts found on the account.</p>}
+    <Card
+      title="posts · last 30 days"
+      className={s.span12}
+      aside={<Status src={meta} />}
+      hint="Instagram, Facebook and Threads posts from the last 30 days, newest first. The three with the most views are marked top. Site visits and enquiries are matched by the post's utm_campaign."
+    >
+      {live && !posts.length && <p className={s.empty}>no posts in the last 30 days.</p>}
       {posts.length > 0 && (
         <div className={s.tableWrap}>
           <table className={s.table}>
             <thead>
               <tr>
-                <th>post</th>
+                <th>date</th>
                 <th>platform</th>
+                <th>post</th>
                 <th className="num">views</th>
-                <th className="num">reach</th>
                 <th className="num">likes</th>
                 <th className="num">comments</th>
-                <th className="num">saves</th>
-                <th className="num">shares</th>
                 <th className="num">site visits</th>
                 <th className="num">enquiries</th>
+                <th>link</th>
               </tr>
             </thead>
             <tbody>
-              {posts.slice(0, 15).map((p) => {
+              {posts.slice(0, 40).map((p) => {
                 const c = p.campaign ? clicks.get(p.campaign) : undefined;
-                const m = p.metrics;
-                const v = (k: string) => (m[k] !== undefined ? m[k].toLocaleString("en-ZA") : "—");
+                const isTop = top.has(p.platform + p.id);
                 return (
-                  <tr key={p.platform + p.id}>
+                  <tr key={p.platform + p.id} className={isTop ? s.topRow : undefined}>
+                    <td className={s.postDate}>{date(p)}</td>
+                    <td>
+                      <span className={s.platform}>
+                        <SocialIcon k={p.platform} size={24} /> {PLAT_NAME[p.platform]}
+                      </span>
+                    </td>
                     <td className={s.postCell}>
                       <span className={s.thumbWrap}>
                         {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
-                        <span className={s.thumbBadge}>
-                          <SocialIcon k={p.platform} size={18} />
-                        </span>
                       </span>
-                      <a href={p.permalink} target="_blank" rel="noreferrer">
-                        <span className={s.postDate}>{new Date(p.at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}</span>
+                      <span className={s.postLine}>
+                        {isTop && <span className={s.topChip}>top</span>}
                         {p.caption.split("\n")[0] || "(no caption)"}
-                      </a>
-                    </td>
-                    <td>
-                      <span className={s.platform}>
-                        <SocialIcon k={p.platform} size={24} /> {p.platform === "instagram" ? "Instagram" : "Facebook"}
                       </span>
                     </td>
-                    <td className="num">{v(p.platform === "facebook" ? "views" : "views")}</td>
-                    <td className="num">{p.platform === "facebook" ? v("impressions_unique") : v("reach")}</td>
-                    <td className="num">{p.platform === "facebook" ? v("reactions_by_type_total") : v("likes")}</td>
-                    <td className="num">{v("comments")}</td>
-                    <td className="num">{v("saved")}</td>
-                    <td className="num">{v("shares")}</td>
+                    <td className="num">
+                      <strong className={s.views}>{v(p, "views")}</strong>
+                    </td>
+                    <td className="num">{v(p, "likes")}</td>
+                    <td className="num">{v(p, "comments")}</td>
                     <td className="num">{p.campaign ? (c?.n ?? 0) : "no link"}</td>
                     <td className="num">{p.campaign ? (c?.briefs ?? 0) : "—"}</td>
+                    <td>
+                      <a href={p.permalink} target="_blank" rel="noreferrer">
+                        open ↗
+                      </a>
+                    </td>
                   </tr>
                 );
               })}
@@ -614,16 +672,16 @@ function PostsCard({ src, campaigns }: { src?: Source<MetaData>; campaigns: { ke
       {posts.length > 0 && (
         // Phones: one card per post, every number visible without sideways scrolling.
         <ul className={s.cards}>
-          {posts.slice(0, 15).map((p) => {
+          {posts.slice(0, 40).map((p) => {
             const c = p.campaign ? clicks.get(p.campaign) : undefined;
-            const m = p.metrics;
-            const ig = p.platform === "instagram";
-            const nums: [string, number | undefined][] = ig
-              ? [["likes", m.likes], ["comments", m.comments], ["views", m.views], ["reach", m.reach]]
-              : [["views", m.views], ["reach", m.impressions_unique], ["reactions", m.reactions_by_type_total]];
-            const shown = nums.filter(([, v]) => v !== undefined) as [string, number][];
+            const isTop = top.has(p.platform + p.id);
+            const nums: [string, number | undefined][] = [
+              ["views", p.metrics.views],
+              ["likes", p.metrics.likes],
+              ["comments", p.metrics.comments],
+            ];
             return (
-              <li key={p.platform + p.id} className={s.postCard}>
+              <li key={p.platform + p.id} className={isTop ? `${s.postCard} ${s.topRow}` : s.postCard}>
                 <a href={p.permalink} target="_blank" rel="noreferrer" className={s.postCardHead}>
                   <span className={s.thumbWrap}>
                     {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
@@ -633,39 +691,250 @@ function PostsCard({ src, campaigns }: { src?: Source<MetaData>; campaigns: { ke
                   </span>
                   <span className={s.postCardText}>
                     <span className={s.postDate}>
-                      {new Date(p.at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })} · {ig ? "Instagram" : "Facebook"}
+                      {date(p)} · {PLAT_NAME[p.platform]}
+                      {isTop ? " · top" : ""}
                     </span>
                     <span className={s.postCaption}>{p.caption.split("\n")[0] || "(no caption)"}</span>
                   </span>
                 </a>
                 <dl className={s.metrics}>
-                  {shown.map(([k, v]) => (
+                  {nums.map(([k, n]) => (
                     <div key={k}>
                       <dt>{k}</dt>
-                      <dd className="num">{v.toLocaleString("en-ZA")}</dd>
+                      <dd className="num">{n !== undefined ? fmt(n) : "—"}</dd>
                     </div>
                   ))}
-                  <div>
-                    <dt>site visits</dt>
-                    <dd className="num">{p.campaign ? (c?.n ?? 0) : "no link"}</dd>
-                  </div>
                   {p.campaign && (
-                    <div>
-                      <dt>enquiries</dt>
-                      <dd className="num">{c?.briefs ?? 0}</dd>
-                    </div>
+                    <>
+                      <div>
+                        <dt>site visits</dt>
+                        <dd className="num">{c?.n ?? 0}</dd>
+                      </div>
+                      <div>
+                        <dt>enquiries</dt>
+                        <dd className="num">{c?.briefs ?? 0}</dd>
+                      </div>
+                    </>
                   )}
                 </dl>
-                {!shown.length && <p className={s.cardNote}>Meta doesn't share this post's views or reactions with the Desk's token.</p>}
               </li>
             );
           })}
         </ul>
       )}
       <p className={s.note}>
-        TikTok, X and LinkedIn: their numbers aren't available to the Desk (their APIs need app approvals; Buffer doesn't pass stats on). Their clicks still show
-        above under sources and campaigns.
+        TikTok, X and LinkedIn: not connected (posted via Buffer, which doesn&apos;t pass their stats on). Their clicks still show above under sources and campaigns.
       </p>
+    </Card>
+  );
+}
+
+/** Comments on our Instagram, Facebook and Threads posts, unanswered first. Replies are drafted here and posted only after send + confirm. */
+function CommentsCard() {
+  const [data, setData] = useState<{ comments: SocialComment[]; notes: string[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState<SocialComment | null>(null);
+  const [text, setText] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [sendErr, setSendErr] = useState<string | null>(null);
+
+  const load = useCallback(async (fresh = false) => {
+    try {
+      const r = await fetch(`/api/comments${fresh ? "?fresh=1" : ""}`, { cache: "no-store" });
+      if (r.status === 401) return location.assign("/login");
+      const j = await r.json();
+      if (j.ok) {
+        setData({ comments: j.comments, notes: j.notes || [] });
+        setErr(null);
+      } else setErr(j.error || "couldn't load the comments");
+    } catch {
+      setErr("couldn't reach the comments");
+    }
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(() => load(), 5 * 60_000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const close = useCallback(() => {
+    if (!sending) setOpen(null);
+  }, [sending]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [open, close]);
+
+  const openComment = (c: SocialComment) => {
+    setOpen(c);
+    setText("");
+    setConfirm(false);
+    setSent(null);
+    setSendErr(null);
+  };
+  const sugs = useMemo(() => (open ? suggestCommentReplies(open) : []), [open]);
+  const max = open ? (open.platform === "threads" ? 500 : open.platform === "instagram" ? 2200 : 8000) : 0;
+
+  const send = async () => {
+    if (!open) return;
+    setSending(true);
+    setSendErr(null);
+    try {
+      const r = await fetch("/api/comments/reply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ platform: open.platform, id: open.id, text }),
+      });
+      if (r.status === 401) return location.assign("/login");
+      const j = await r.json();
+      if (j.ok) {
+        setSent(`posted on ${PLAT_NAME[open.platform]}`);
+        setOpen({ ...open, answered: true, replies: [...open.replies, { who: "you", text: text.trim(), at: new Date().toISOString(), mine: true }] });
+        setText("");
+        setConfirm(false);
+        load(true);
+      } else setSendErr(j.error || "the reply didn't post");
+    } catch {
+      setSendErr("couldn't reach the Desk, the reply wasn't posted");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const list = data?.comments || [];
+  const waiting = list.filter((c) => !c.answered).length;
+  return (
+    <Card
+      title="comments · socials"
+      className={s.span12}
+      aside={data ? <span className={waiting ? s.chipErr : s.chipLive}>{waiting ? `${waiting} need a reply` : "all answered"}</span> : undefined}
+      hint="Comments on the last 20 posts on Instagram, Facebook and Threads, the ones we haven't replied to first. Open one for suggested replies. Nothing is posted until you press send and confirm."
+    >
+      {err && <p className={s.note}>{err}</p>}
+      {data?.notes.map((n) => (
+        <p key={n} className={s.note}>
+          {n}
+        </p>
+      ))}
+      {!data && !err && <p className={s.empty}>loading the comments…</p>}
+      {data && !list.length && <p className={s.empty}>no comments on the recent posts yet.</p>}
+      {list.length > 0 && (
+        <ul className={s.commentList}>
+          {list.map((c) => (
+            <li key={c.platform + c.id}>
+              <button className={open?.id === c.id ? s.inboxRowOn : s.inboxRow} onClick={() => openComment(c)}>
+                <span className={s.inboxTop}>
+                  <span className={s.platform}>
+                    <SocialIcon k={c.platform} size={18} />
+                    <strong className={c.answered ? undefined : s.inboxUnread}>{c.platform === "facebook" ? c.who : `@${c.who}`}</strong>
+                  </span>
+                  <span className="muted">{ago(Date.parse(c.at), Date.now())}</span>
+                </span>
+                <span className={s.commentText}>{c.text || "(no text)"}</span>
+                <span className={s.inboxSnippet}>
+                  {c.answered ? "answered · " : ""}on: {c.post || "(no caption)"}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && (
+        <div className={s.modalBack} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+          <div className={s.modal} role="dialog" aria-modal="true" aria-label="reply to a comment">
+            <div className={s.modalHead}>
+              <strong className={s.platform}>
+                <SocialIcon k={open.platform} size={20} /> {PLAT_NAME[open.platform]} comment
+              </strong>
+              <button className={s.btnGhost} onClick={close} aria-label="close" disabled={sending}>
+                close
+              </button>
+            </div>
+            <ol className={s.inboxMsgs}>
+              <li className={s.msg}>
+                <span className={s.inboxTop}>
+                  <strong>{open.platform === "facebook" ? open.who : `@${open.who}`}</strong>
+                  <span className="muted">{new Date(open.at).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" })}</span>
+                </span>
+                <p className={s.msgText}>{open.text}</p>
+                <span className={s.inboxSnippet}>
+                  on: {open.post || "(no caption)"} ·{" "}
+                  <a href={open.permalink} target="_blank" rel="noreferrer">
+                    open ↗
+                  </a>
+                </span>
+              </li>
+              {open.replies.map((r, i) => (
+                <li key={i} className={r.mine ? s.msgMine : s.msg}>
+                  <span className={s.inboxTop}>
+                    <strong>{r.mine ? "you" : r.who}</strong>
+                    <span className="muted">{ago(Date.parse(r.at), Date.now())}</span>
+                  </span>
+                  <p className={s.msgText}>{r.text}</p>
+                </li>
+              ))}
+            </ol>
+            <p className={s.note}>suggested replies: pick one, it goes into the box for you to edit. nothing is posted until you press send and confirm.</p>
+            <ul className={s.sugList}>
+              {sugs.map((x, i) => (
+                <li key={i}>
+                  <button
+                    className={s.sugCard}
+                    onClick={() => {
+                      setText(x.text);
+                      setConfirm(false);
+                      setSent(null);
+                    }}
+                  >
+                    <span className={s.sugLabel}>{x.label}</span>
+                    <span className={s.sugText}>{x.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className={`${s.compose} ${s.commentCompose}`}>
+              <textarea
+                className={s.composeBox}
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setConfirm(false);
+                  setSent(null);
+                }}
+                rows={4}
+                placeholder={`Reply to ${open.platform === "facebook" ? open.who : `@${open.who}`}…`}
+                maxLength={max}
+              />
+              {sendErr && <p className={s.note}>{sendErr}</p>}
+              <div className={s.composeBar}>
+                <span className="muted">
+                  {text.length}/{max}
+                </span>
+                {sent && <span className={s.chipLive}>{sent}</span>}
+                {!confirm ? (
+                  <button className={s.btn} disabled={text.trim().length < 2 || sending} onClick={() => setConfirm(true)}>
+                    send
+                  </button>
+                ) : (
+                  <>
+                    <span className="muted">Post this reply publicly on {PLAT_NAME[open.platform]}?</span>
+                    <button className={s.btnGhost} onClick={() => setConfirm(false)} disabled={sending}>
+                      cancel
+                    </button>
+                    <button className={s.btn} onClick={send} disabled={sending}>
+                      {sending ? "posting…" : "yes, post it"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
@@ -827,11 +1096,12 @@ function Connections({ stats, sources, vercel }: { stats: Stats | null; sources:
   const rows: [string, string, string][] = [
     ["Vercel Analytics (all visits since 28 Nov)", vercel?.status || "loading", vercel?.note || "visitors, page views, where they came from"],
     ["Live visits (northtech.africa beacon)", stats?.ok ? "live" : "needs setup", stats?.ok ? "counting" : stats?.reason || "loading"],
-    ["Instagram & Facebook", sources?.meta.status || "loading", sources?.meta.note || "post numbers from Meta"],
+    ["Instagram & Facebook", sources?.meta.status || "loading", sources?.meta.note || "post numbers and comments from Meta"],
+    ["Threads", sources?.threads?.status || "loading", sources?.threads?.note || sources?.threads?.data?.tokenNote || "post numbers and replies from Threads"],
     ["Lead sheet", sources?.leads.status || "loading", sources?.leads.note || "enquiries from the sheet"],
     ["Google Search Console", sources?.search.status || "loading", sources?.search.note || "searches and clicks"],
     ["PageSpeed", sources?.speed.status || "loading", sources?.speed.note || "daily speed test"],
-    ["TikTok, X, LinkedIn", "not available", "their stats need platform app approvals; clicks still count via tracked links"],
+    ["TikTok, X, LinkedIn", "not connected", "posted via Buffer, which doesn't pass their stats on; clicks still count via tracked links"],
   ];
   return (
     <Card title="connections" className={s.span12}>

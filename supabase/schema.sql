@@ -131,3 +131,15 @@ returns void language sql security definer set search_path = public as $$
 $$;
 revoke all on function public.desk_cleanup() from anon, authenticated, public;
 grant execute on function public.desk_cleanup() to service_role;
+
+-- Threads token store (10 Dec 2026): see supabase/social.sql (run that file on an existing database).
+create table if not exists public.desk_secrets (
+  key text primary key,
+  value text not null,
+  issued_at timestamptz not null,
+  env_hash text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.desk_secrets enable row level security;
+revoke all on public.desk_secrets from anon, authenticated;
+grant select, insert, update, delete on public.desk_secrets to service_role;

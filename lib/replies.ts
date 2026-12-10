@@ -95,3 +95,67 @@ export function suggestReplies(t: ThreadDetail, now = new Date()): Suggestion[] 
     },
   ];
 }
+
+/*
+ * Suggested replies to public comments on Instagram, Facebook and Threads (10 Dec 2026). Same idea as the inbox: no AI
+ * call, short drafts in Caleb's voice that the owner edits before anything is posted. They only use facts we know
+ * (the site, the inbox, the number) and never promise prices, dates or results. Threads allows 500 characters, so
+ * every draft stays well under that.
+ */
+export type CommentIntent = "price" | "lead" | "question" | "compliment" | "other";
+type CommentIn = { platform: "instagram" | "facebook" | "threads"; who: string; text: string };
+
+const PRICE = /\b(price|prices|pricing|cost|costs|how much|rates?|quote|budget|fees?|charge|afford|cheap|expensive)\b|\bR\s?\d/i;
+const LEAD = /\b(i need|we need|need (a|an|someone)|looking for|can you (build|make|help|do)|could you (build|make|help)|interested|dm me|inbox me|contact (me|you)|website for|app for|hire|work with you|get in touch|how do i (start|get)|available)\b/i;
+const QUESTION = /\?|^\s*(who|what|how|when|where|why|which|can|could|do|does|did|is|are|will|would)\b/i;
+const PRAISE = /\b(love|loved|great|nice|amazing|awesome|fire|cool|beautiful|well done|congrats|congratulations|sharp|lekker|clean|dope|brilliant|insane|wow|good stuff|keep it up|proud|impressive)\b|[🔥👏🙌💯❤️😍👌💪✨]/iu;
+
+export function commentIntent(text: string): CommentIntent {
+  if (PRICE.test(text)) return "price";
+  if (LEAD.test(text)) return "lead";
+  if (QUESTION.test(text)) return "question";
+  if (PRAISE.test(text) || !/\p{L}/u.test(text)) return "compliment";
+  return "other";
+}
+
+export function suggestCommentReplies(c: CommentIn): Suggestion[] {
+  // Instagram and Threads: start with the @handle so they're notified; Facebook: their first name.
+  const first = c.who.split(/\s+/)[0].replace(/[^\p{L}'-]/gu, "");
+  const hi = c.platform === "facebook" ? (first && first !== "someone" ? `${first}, ` : "") : c.who && c.who !== "someone" ? `@${c.who} ` : "";
+  const sign = "– Caleb";
+  const intent = commentIntent(c.text);
+  const t = (s: string) => `${hi}${s}`.trim();
+  if (intent === "price") {
+    return [
+      { label: "Depends on scope, DM", text: t(`thanks for asking! it depends on what you need, so we quote per project. send us a DM with a few lines about it and I'll come back to you with a proper number. ${sign}`) },
+      { label: "Email for a quote", text: t(`good question. every project is a bit different, so we quote once we know what you need. drop us a mail at info@northtech.africa and we'll take it from there. ${sign}`) },
+      { label: "Brief on the site", text: t(`thanks! the quickest way to get a price is the brief form on northtech.africa. a few lines is plenty, and we'll come back to you. ${sign}`) },
+    ];
+  }
+  if (intent === "lead") {
+    return [
+      { label: "Let's chat, DM", text: t(`sounds good, we'd love to help. send us a DM with a bit more about what you have in mind and we'll take it from there. ${sign}`) },
+      { label: "Email / phone", text: t(`thanks for reaching out! mail us at info@northtech.africa or call 079 670 7038 and we'll set up a quick chat. ${sign}`) },
+      { label: "Brief on the site", text: t(`happy to help! pop a short brief through northtech.africa and we'll get back to you soon. ${sign}`) },
+    ];
+  }
+  if (intent === "question") {
+    return [
+      { label: "Answer in DM", text: t(`good question! send us a DM and I'll answer properly there. ${sign}`) },
+      { label: "Let me check", text: t(`thanks for asking. let me check and come back to you here. ${sign}`) },
+      { label: "Email us", text: t(`good one. drop us a mail at info@northtech.africa and I'll give you a proper answer. ${sign}`) },
+    ];
+  }
+  if (intent === "compliment") {
+    return [
+      { label: "Thank you", text: t(`thank you, really appreciate it! 🙏`) },
+      { label: "Thanks + more coming", text: t(`thanks so much! more coming soon, so keep an eye out. ${sign}`) },
+      { label: "Thanks, glad you liked it", text: t(`appreciate you taking the time. glad you liked it! ${sign}`) },
+    ];
+  }
+  return [
+    { label: "Thanks for the comment", text: t(`thanks for the comment! ${sign}`) },
+    { label: "Tell us more", text: t(`thanks! tell us a bit more? send us a DM anytime. ${sign}`) },
+    { label: "Appreciate it", text: t(`appreciate you stopping by. ${sign}`) },
+  ];
+}

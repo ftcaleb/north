@@ -1,14 +1,14 @@
-import { failed, needsSetup, type Source } from "./types";
+import { failed, needsSetup, scrub, type Source } from "./types";
 
 /**
- * Instagram Reels / posts and Facebook Page videos, from the Meta Graph API with the long-lived Page token.
+ * Instagram Reels / posts and Facebook Page posts, from the Meta Graph API with the long-lived Page token.
  * Insight metric names change over time (e.g. "plays" was replaced by "views" in 2025), so each post asks for a
  * preferred set and falls back to a smaller set if Meta rejects a name; whatever Meta returns is shown as is.
  */
-const GRAPH = "https://graph.facebook.com/v21.0";
+export const GRAPH = "https://graph.facebook.com/v21.0";
 
 export type Post = {
-  platform: "instagram" | "facebook";
+  platform: "instagram" | "facebook" | "threads";
   id: string;
   at: string;
   caption: string;
@@ -30,30 +30,30 @@ async function all(path: string, token: string, max = 200): Promise<any[]> {
     out.push(...(r.data || []));
     const next: string | undefined = r.paging?.next;
     if (!next || out.length >= max) break;
-    const res = await fetch(next, { next: { revalidate: 900 } });
+    const res = await fetch(next, { next: { revalidate: 600 } });
     r = await res.json();
     if (!res.ok || r.error) break;
   }
   return out.slice(0, max);
 }
 
-function sum(posts: Post[], platform: Post["platform"]): Totals {
+export function sum(posts: Post[], platform: Post["platform"]): Totals {
   const t: Totals = { posts: 0, views: 0, likes: 0, comments: 0, shares: 0 };
   for (const p of posts) {
     if (p.platform !== platform) continue;
     const m = p.metrics;
     t.posts++;
     t.views += m.views || 0;
-    t.likes += (m.likes ?? m.reactions_by_type_total) || 0;
+    t.likes += m.likes || 0;
     t.comments += m.comments || 0;
     t.shares += m.shares || 0;
   }
   return t;
 }
 
-async function get(path: string, token: string): Promise<any> {
+export async function get(path: string, token: string): Promise<any> {
   const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${GRAPH}${path}${sep}access_token=${encodeURIComponent(token)}`, { next: { revalidate: 900 } });
+  const res = await fetch(`${GRAPH}${path}${sep}access_token=${encodeURIComponent(token)}`, { next: { revalidate: 600 } });
   const json = await res.json();
   if (!res.ok || json.error) throw new Error(json?.error?.message || `HTTP ${res.status}`);
   return json;
@@ -74,18 +74,46 @@ const IG_SETS = [
 let insightsError: string | undefined;
 
 async function igInsights(id: string, token: string): Promise<Record<string, number>> {
-  // Views first on its own (the metric that matters), then the rest; a set Meta rejects is skipped, not fatal.
+  // One call for the full set (works since the token has instagram_manage_insights, 10 Dec 2026). If Meta rejects a
+  // name, views alone, then the smaller sets; a set Meta rejects is skipped, not fatal.
   const out: Record<string, number> = {};
-  for (const set of ["views", ...IG_SETS]) {
+  const read = (r: any) => {
+    for (const m of r.data || []) out[m.name] = Number(m.values?.[0]?.value ?? m.total_value?.value ?? 0);
+  };
+  try {
+    read(await get(`/${id}/insights?metric=${IG_SETS[0]}`, token));
+    return out;
+  } catch (e) {
+    insightsError = scrub(e, 220);
+  }
+  for (const set of ["views", ...IG_SETS.slice(1)]) {
     try {
-      const r = await get(`/${id}/insights?metric=${set}`, token);
-      for (const m of r.data || []) out[m.name] = Number(m.values?.[0]?.value ?? m.total_value?.value ?? 0);
+      read(await get(`/${id}/insights?metric=${set}`, token));
       if (set !== "views") return out;
     } catch (e) {
-      insightsError = String((e as Error).message || e).slice(0, 220);
+      insightsError = scrub(e, 220);
     }
   }
   return out;
+}
+
+/** Facebook post views: post_media_view (+ unique viewers as reach), or post_video_views if Meta refuses the first. */
+async function fbInsights(id: string, token: string): Promise<Record<string, number>> {
+  const sets: [string, Record<string, string>][] = [
+    ["post_media_view,post_total_media_view_unique", { post_media_view: "views", post_total_media_view_unique: "reach" }],
+    ["post_video_views", { post_video_views: "views" }],
+  ];
+  for (const [metric, names] of sets) {
+    try {
+      const r = await get(`/${id}/insights?metric=${metric}`, token);
+      const out: Record<string, number> = {};
+      for (const m of r.data || []) if (names[m.name]) out[names[m.name]] = Number(m.values?.[0]?.value ?? 0);
+      if (out.views !== undefined) return out;
+    } catch (e) {
+      insightsError = scrub(e, 220);
+    }
+  }
+  return {};
 }
 
 export async function getMeta(campaignBySlug: (caption: string) => string | undefined = campaignFrom): Promise<Source<MetaData>> {
@@ -114,36 +142,36 @@ export async function getMeta(campaignBySlug: (caption: string) => string | unde
     posts.push(...igPosts);
 
     try {
-      const vids = { data: await all(`/${page}/videos?fields=id,description,created_time,permalink_url,picture&limit=50`, token) };
+      // Page posts (reels and videos are posts too). Views = post_media_view, the count Meta shows on the post (10 Dec 2026:
+      // post_impressions* and video_insights total_video_views are refused for this Page; post_media_view works).
+      const list = await all(
+        `/${page}/posts?fields=id,message,created_time,permalink_url,full_picture,shares,comments.summary(true).limit(0),reactions.summary(true).limit(0)&limit=50`,
+        token,
+      );
       const fbPosts = await Promise.all(
-        (vids.data || []).map(async (v: any) => {
-          let metrics: Record<string, number> = {};
-          try {
-            const r = await get(`/${v.id}/video_insights?metric=total_video_views,total_video_impressions_unique,total_video_reactions_by_type_total`, token);
-            for (const m of r.data || []) {
-              const val = m.values?.[0]?.value;
-              metrics[m.name.replace("total_video_", "")] =
-                typeof val === "object" && val ? Object.values(val as Record<string, number>).reduce((a, b) => a + Number(b), 0) : Number(val || 0);
-            }
-          } catch (e) {
-            insightsError = String((e as Error).message || e).slice(0, 220);
-            metrics = {};
-          }
+        list.map(async (v: any) => {
+          const metrics: Record<string, number> = {
+            likes: Number(v.reactions?.summary?.total_count ?? 0),
+            comments: Number(v.comments?.summary?.total_count ?? 0),
+            shares: Number(v.shares?.count ?? 0),
+          };
+          Object.assign(metrics, await fbInsights(v.id, token));
           return {
             platform: "facebook" as const,
             id: v.id,
             at: v.created_time,
-            caption: String(v.description || "").slice(0, 160),
-            permalink: v.permalink_url ? `https://www.facebook.com${v.permalink_url}` : `https://www.facebook.com/${v.id}`,
-            thumb: v.picture,
+            caption: String(v.message || "").slice(0, 160),
+            permalink: v.permalink_url || `https://www.facebook.com/${v.id}`,
+            thumb: v.full_picture,
             metrics,
-            campaign: campaignBySlug(String(v.description || "")),
+            campaign: campaignBySlug(String(v.message || "")),
           };
         }),
       );
       posts.push(...fbPosts);
-    } catch {
-      // Facebook videos are optional; Instagram still shows.
+    } catch (e) {
+      // Facebook is optional; Instagram still shows.
+      insightsError = scrub(e, 220);
     }
 
     posts.sort((a, b) => (a.at < b.at ? 1 : -1));
