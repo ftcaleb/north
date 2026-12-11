@@ -4,7 +4,7 @@ import { failed, needsSetup, scrub, type Source } from "./types";
 
 /**
  * TikTok (12 Dec 2026): our own videos with views, likes, comments and shares, through TikTok's Login Kit and
- * video list API (scopes user.info.basic, video.list). The app runs in TikTok's sandbox, which needs no app review
+ * video list API (all six scopes are requested at sign-in: see SCOPES). The app runs in TikTok's sandbox, which needs no app review
  * and works for up to 10 accounts we own (the NorthTech TikTok is added there as a target user).
  *
  * Connecting: the owner opens /api/tiktok/connect once (Desk login required), signs in to TikTok and allows it.
@@ -14,7 +14,9 @@ import { failed, needsSetup, scrub, type Source } from "./types";
  */
 const AUTH = "https://www.tiktok.com/v2/auth/authorize/";
 const API = "https://open.tiktokapis.com/v2";
-const SCOPES = "user.info.basic,video.list";
+// Asked for once at sign-in, so later features need no second sign-in: profile and follower stats, and drafts and
+// direct posts for when autopost.py posts to TikTok itself (public direct posts still need TikTok's audit).
+const SCOPES = "user.info.basic,user.info.profile,user.info.stats,video.list,video.upload,video.publish";
 const FIELDS = "id,create_time,cover_image_url,share_url,video_description,title,view_count,like_count,comment_count,share_count";
 
 export type TikTokData = { posts: Post[]; totals: Totals; name?: string };
