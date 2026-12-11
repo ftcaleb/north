@@ -127,6 +127,17 @@ export function Desk() {
   }, []);
 
   const lastBrief = useMemo(() => stats?.feed.find((e) => e.t === "brief"), [stats]);
+  // The beacon misses enquiries when a blocker or an in-app browser stops it, so the lead sheet is counted too
+  // (same range, SAST days, test entries left out) and the higher of the two is shown.
+  const sheetBriefs = useMemo(() => {
+    const leads = sources?.leads.data;
+    if (!leads) return null;
+    const from = new Date(Date.now() + 2 * 3600_000 - (Math.max(range, 1) - 1) * 86400_000).toISOString().slice(0, 10);
+    const inRange = leads.filter((l) => (l.received || "").slice(0, 10) >= from && !/\btest\b/i.test(`${l.organisation} ${l.need} ${l.initials}`));
+    return { n: inRange.length, last: inRange.map((l) => l.received).sort().at(-1) || "" };
+  }, [sources, range]);
+  const beaconBriefs = stats?.total.briefs ?? 0;
+  const useSheet = !!sheetBriefs && sheetBriefs.n > beaconBriefs;
   const rangeLabel = RANGES.find((r) => r.n === range)?.label || "";
 
   return (
@@ -185,9 +196,15 @@ export function Desk() {
         <div className={`glass ${s.stat}`}>
           <span className={s.statLabel}>enquiries · {rangeLabel}</span>
           <span className={s.statBig}>
-            <Count value={stats?.total.briefs ?? 0} />
+            <Count value={useSheet ? sheetBriefs!.n : beaconBriefs} />
           </span>
-          <span className="muted">{lastBrief ? `last one ${ago(lastBrief.at, now)} · ${srcName(lastBrief.source)}` : "none tracked yet in this range"}</span>
+          <span className="muted">
+            {useSheet
+              ? `from the lead sheet · last one ${sheetBriefs!.last.slice(0, 10)}`
+              : lastBrief
+                ? `last one ${ago(lastBrief.at, now)} · ${srcName(lastBrief.source)}`
+                : "none in this range"}
+          </span>
         </div>
       </section>
 
@@ -811,7 +828,15 @@ function CommentsCard() {
     <Card
       title="comments · socials"
       className={s.span12}
-      aside={data ? <span className={waiting ? s.chipErr : s.chipLive}>{waiting ? `${waiting} need a reply` : "all answered"}</span> : undefined}
+      aside={
+        data ? (
+          data.notes.length && !list.length ? (
+            <span className={s.chipErr}>not loading</span>
+          ) : (
+            <span className={waiting ? s.chipErr : s.chipLive}>{waiting ? `${waiting} need a reply` : data.notes.length ? "all answered (some not loading)" : "all answered"}</span>
+          )
+        ) : undefined
+      }
       hint="Comments on the last 20 posts on Instagram, Facebook and Threads, the ones we haven't replied to first. Open one for suggested replies. Nothing is posted until you press send and confirm."
     >
       {err && <p className={s.note}>{err}</p>}
