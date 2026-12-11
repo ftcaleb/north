@@ -607,141 +607,129 @@ function InboxCard() {
   );
 }
 
-/** Posts from the last 30 days on Instagram, Facebook and Threads, newest first; the three with the most views are marked. */
+/** One piece of content goes out to Instagram, Facebook and Threads on the same day: those posts share a row here. */
+type Piece = { key: string; at: string; caption: string; thumb?: string; posts: Post[]; views: number; likes: number; comments: number; campaigns: string[] };
+const PLAT_ORDER: Post["platform"][] = ["instagram", "facebook", "threads"];
+const count = (n: number, word: string) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
+
+function groupPieces(posts: Post[]): Piece[] {
+  const day = (iso: string) => new Date(Date.parse(iso) + 2 * 3600_000).toISOString().slice(0, 10);
+  const by = new Map<string, Piece>();
+  for (const p of posts) {
+    const first = p.caption.split("\n")[0] || "";
+    const words = first.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24);
+    const key = words ? `${day(p.at)}|${words}` : `${p.platform}|${p.id}`;
+    const g = by.get(key) || { key, at: p.at, caption: first, posts: [], views: 0, likes: 0, comments: 0, campaigns: [] };
+    g.posts.push(p);
+    g.views += p.metrics.views || 0;
+    g.likes += p.metrics.likes || 0;
+    g.comments += p.metrics.comments || 0;
+    if (p.campaign && !g.campaigns.includes(p.campaign)) g.campaigns.push(p.campaign);
+    if (!g.thumb && p.thumb) g.thumb = p.thumb;
+    if (!g.caption && first) g.caption = first;
+    if (Date.parse(p.at) < Date.parse(g.at)) g.at = p.at;
+    by.set(key, g);
+  }
+  for (const g of by.values()) g.posts.sort((a, b) => PLAT_ORDER.indexOf(a.platform) - PLAT_ORDER.indexOf(b.platform));
+  return [...by.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+/** Posts from the last 30 days, one row per piece with each platform's views beside it; the three most viewed are marked. */
 function PostsCard({ meta, threads, campaigns }: { meta?: Source<MetaData>; threads?: Source<ThreadsData>; campaigns: { key: string; n: number; briefs?: number }[] }) {
+  const [sort, setSort] = useState<"new" | "views">("new");
+  const [all, setAll] = useState(false);
   const clicks = new Map(campaigns.map((c) => [c.key, c]));
   const since = Date.now() - 30 * DAY;
-  const posts = allPosts(meta, threads).filter((p) => Date.parse(p.at) >= since);
-  const top = new Set(
-    [...posts]
-      .filter((p) => (p.metrics.views || 0) > 0)
-      .sort((a, b) => (b.metrics.views || 0) - (a.metrics.views || 0))
-      .slice(0, 3)
-      .map((p) => p.platform + p.id),
-  );
-  const v = (p: Post, k: string) => (p.metrics[k] !== undefined ? fmt(p.metrics[k]) : "—");
-  const date = (p: Post) => new Date(p.at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
+  const pieces = groupPieces(allPosts(meta, threads).filter((p) => Date.parse(p.at) >= since));
+  const ranked = [...pieces].sort((a, b) => b.views - a.views);
+  const top = new Set(ranked.filter((g) => g.views > 0).slice(0, 3).map((g) => g.key));
+  const maxViews = Math.max(1, ranked[0]?.views || 0);
+  const list = sort === "views" ? ranked : pieces;
+  const shown = all ? list : list.slice(0, 6);
+  const total = pieces.reduce((t, g) => t + g.views, 0);
+  const date = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
   const live = meta?.status === "live" || threads?.status === "live";
   return (
     <Card
       title="posts · last 30 days"
       className={s.span12}
-      aside={<Status src={meta} />}
-      hint="Instagram, Facebook and Threads posts from the last 30 days, newest first. The three with the most views are marked top. Site visits and enquiries are matched by the post's utm_campaign."
+      aside={
+        <span className={s.postsAside}>
+          <span className={s.seg} role="group" aria-label="sort posts">
+            <button className={sort === "new" ? s.segOn : s.segBtn} onClick={() => setSort("new")} aria-pressed={sort === "new"}>
+              newest
+            </button>
+            <button className={sort === "views" ? s.segOn : s.segBtn} onClick={() => setSort("views")} aria-pressed={sort === "views"}>
+              most viewed
+            </button>
+          </span>
+          <Status src={meta} />
+        </span>
+      }
+      hint="One row per piece: the same video on Instagram, Facebook and Threads on the same day is grouped, with each platform's views beside it. The three most viewed are marked. Site visits and enquiries come from the post's tracked link."
     >
-      {live && !posts.length && <p className={s.empty}>no posts in the last 30 days.</p>}
-      {posts.length > 0 && (
-        <div className={s.tableWrap}>
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th>date</th>
-                <th>platform</th>
-                <th>post</th>
-                <th className="num">views</th>
-                <th className="num">likes</th>
-                <th className="num">comments</th>
-                <th className="num">site visits</th>
-                <th className="num">enquiries</th>
-                <th>link</th>
-              </tr>
-            </thead>
-            <tbody>
-              {posts.slice(0, 40).map((p) => {
-                const c = p.campaign ? clicks.get(p.campaign) : undefined;
-                const isTop = top.has(p.platform + p.id);
-                return (
-                  <tr key={p.platform + p.id} className={isTop ? s.topRow : undefined}>
-                    <td className={s.postDate}>{date(p)}</td>
-                    <td>
-                      <span className={s.platform}>
-                        <SocialIcon k={p.platform} size={24} /> {PLAT_NAME[p.platform]}
-                      </span>
-                    </td>
-                    <td className={s.postCell}>
-                      <span className={s.thumbWrap}>
-                        {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
-                      </span>
-                      <span className={s.postLine}>
-                        {isTop && <span className={s.topChip}>top</span>}
-                        {p.caption.split("\n")[0] || "(no caption)"}
-                      </span>
-                    </td>
-                    <td className="num">
-                      <strong className={s.views}>{v(p, "views")}</strong>
-                    </td>
-                    <td className="num">{v(p, "likes")}</td>
-                    <td className="num">{v(p, "comments")}</td>
-                    <td className="num">{p.campaign ? (c?.n ?? 0) : "no link"}</td>
-                    <td className="num">{p.campaign ? (c?.briefs ?? 0) : "—"}</td>
-                    <td>
-                      <a href={p.permalink} target="_blank" rel="noreferrer">
-                        open ↗
-                      </a>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {posts.length > 0 && (
-        // Phones: one card per post, every number visible without sideways scrolling.
-        <ul className={s.cards}>
-          {posts.slice(0, 40).map((p) => {
-            const c = p.campaign ? clicks.get(p.campaign) : undefined;
-            const isTop = top.has(p.platform + p.id);
-            const nums: [string, number | undefined][] = [
-              ["views", p.metrics.views],
-              ["likes", p.metrics.likes],
-              ["comments", p.metrics.comments],
-            ];
-            return (
-              <li key={p.platform + p.id} className={isTop ? `${s.postCard} ${s.topRow}` : s.postCard}>
-                <a href={p.permalink} target="_blank" rel="noreferrer" className={s.postCardHead}>
+      {live && !pieces.length && <p className={s.empty}>no posts in the last 30 days.</p>}
+      {pieces.length > 0 && (
+        <>
+          <p className={s.piecesSum}>
+            <span className="num">{fmt(total)}</span> views across <span className="num">{pieces.length}</span> pieces
+          </p>
+          <ul className={s.pieces}>
+            {shown.map((g) => {
+              const visits = g.campaigns.reduce((t, k) => t + (clicks.get(k)?.n || 0), 0);
+              const briefs = g.campaigns.reduce((t, k) => t + (clicks.get(k)?.briefs || 0), 0);
+              const isTop = top.has(g.key);
+              return (
+                <li key={g.key} className={isTop ? `${s.piece} ${s.pieceTop}` : s.piece}>
                   <span className={s.thumbWrap}>
-                    {p.thumb ? <img src={p.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
-                    <span className={s.thumbBadge}>
-                      <SocialIcon k={p.platform} size={18} />
-                    </span>
+                    {g.thumb ? <img src={g.thumb} alt="" width={44} height={56} className={s.thumb} /> : <span className={s.thumb} />}
                   </span>
-                  <span className={s.postCardText}>
+                  <span className={s.pieceText}>
                     <span className={s.postDate}>
-                      {date(p)} · {PLAT_NAME[p.platform]}
-                      {isTop ? " · top" : ""}
+                      {date(g.at)}
+                      {isTop && <span className={s.topChip}>top</span>}
                     </span>
-                    <span className={s.postCaption}>{p.caption.split("\n")[0] || "(no caption)"}</span>
+                    <span className={s.postLine}>{g.caption || "(no caption)"}</span>
                   </span>
-                </a>
-                <dl className={s.metrics}>
-                  {nums.map(([k, n]) => (
-                    <div key={k}>
-                      <dt>{k}</dt>
-                      <dd className="num">{n !== undefined ? fmt(n) : "—"}</dd>
-                    </div>
-                  ))}
-                  {p.campaign && (
-                    <>
-                      <div>
-                        <dt>site visits</dt>
-                        <dd className="num">{c?.n ?? 0}</dd>
-                      </div>
-                      <div>
-                        <dt>enquiries</dt>
-                        <dd className="num">{c?.briefs ?? 0}</dd>
-                      </div>
-                    </>
-                  )}
-                </dl>
-              </li>
-            );
-          })}
-        </ul>
+                  <span className={s.platChips}>
+                    {g.posts.map((p) => (
+                      <a
+                        key={p.platform + p.id}
+                        href={p.permalink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={s.platChip}
+                        title={`${PLAT_NAME[p.platform]}: ${p.metrics.views ?? 0} views, ${p.metrics.likes ?? 0} likes, ${p.metrics.comments ?? 0} comments. Opens the post.`}
+                      >
+                        <SocialIcon k={p.platform} size={18} />
+                        <span className="num">{p.metrics.views !== undefined ? fmt(p.metrics.views) : "—"}</span>
+                      </a>
+                    ))}
+                  </span>
+                  <span className={s.pieceViews}>
+                    <strong className="num">{fmt(g.views)}</strong>
+                    <span className={s.viewBar} aria-hidden="true">
+                      <span style={{ width: `${Math.round((g.views / maxViews) * 100)}%` }} />
+                    </span>
+                  </span>
+                  <span className={s.pieceMeta}>
+                    <span>
+                      {count(g.likes, "like")} · {count(g.comments, "comment")}
+                    </span>
+                    <span>{g.campaigns.length ? `${count(visits, "site visit")} · ${briefs === 1 ? "1 enquiry" : `${briefs} enquiries`}` : "no tracked link"}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {list.length > 6 && (
+            <button className={s.moreBtn} onClick={() => setAll(!all)}>
+              {all ? "show fewer" : `show all ${list.length}`}
+            </button>
+          )}
+        </>
       )}
-      <p className={s.note}>
-        TikTok, X and LinkedIn: not connected (posted via Buffer, which doesn&apos;t pass their stats on). Their clicks still show above under sources and campaigns.
-      </p>
+      <p className={s.note}>TikTok, X and LinkedIn aren&apos;t counted here: they post through Buffer, which doesn&apos;t share views. Their clicks still show under sources and campaigns.</p>
     </Card>
   );
 }
