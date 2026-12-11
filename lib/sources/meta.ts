@@ -117,7 +117,7 @@ async function fbInsights(id: string, token: string): Promise<Record<string, num
 }
 
 export async function getMeta(campaignBySlug: (caption: string) => string | undefined = campaignFrom): Promise<Source<MetaData>> {
-  const token = process.env.META_PAGE_TOKEN;
+  const token = (process.env.META_PAGE_TOKEN || "").trim().replace(/^["']|["']$/g, "").replace(/\s+/g, "") || undefined;
   const ig = process.env.META_IG_USER_ID || "17841422625166764";
   const page = process.env.META_PAGE_ID || "1521303004390885";
   if (!token) return needsSetup("Add META_PAGE_TOKEN (the long-lived Page token) in Vercel > north > Settings > Environment Variables, then redeploy.");

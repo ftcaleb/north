@@ -145,7 +145,7 @@ const TTL = 3 * 60_000;
 export async function getComments(fresh = false): Promise<CommentsData> {
   if (!fresh && memo && Date.now() - memo.updatedAt < TTL) return memo;
   const notes: string[] = [];
-  const token = process.env.META_PAGE_TOKEN;
+  const token = (process.env.META_PAGE_TOKEN || "").trim().replace(/^["']|["']$/g, "").replace(/\s+/g, "") || undefined;
   const ig = process.env.META_IG_USER_ID || "17841422625166764";
   const page = process.env.META_PAGE_ID || "1521303004390885";
   const tok = await threadsToken().catch(() => null);
@@ -188,7 +188,7 @@ export const REPLY_MAX: Record<CommentPlatform, number> = { instagram: 2200, fac
 /** Post one public reply under a comment. Returns the new reply's id. */
 export async function sendReply(platform: CommentPlatform, id: string, text: string): Promise<string> {
   if (platform === "instagram" || platform === "facebook") {
-    const token = process.env.META_PAGE_TOKEN;
+    const token = (process.env.META_PAGE_TOKEN || "").trim().replace(/^["']|["']$/g, "").replace(/\s+/g, "") || undefined;
     if (!token) throw new Error("META_PAGE_TOKEN isn't set");
     const r = await post(`${GRAPH}/${id}/${platform === "instagram" ? "replies" : "comments"}`, { message: text }, token);
     return String(r.id || "");
