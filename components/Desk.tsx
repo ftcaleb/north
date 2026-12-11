@@ -6,6 +6,7 @@ import { aiSource } from "@/lib/classify";
 import type { Source } from "@/lib/sources/types";
 import type { MetaData, Post } from "@/lib/sources/meta";
 import type { ThreadsData } from "@/lib/sources/threads";
+import type { TikTokData } from "@/lib/sources/tiktok";
 import type { SocialComment } from "@/lib/comments";
 import type { Lead } from "@/lib/sources/leads";
 import type { SpeedRun } from "@/lib/sources/speed";
@@ -17,7 +18,7 @@ import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart, SocialI
 import { Notify } from "./Notify";
 import s from "./desk.module.css";
 
-type Sources = { meta: Source<MetaData>; threads?: Source<ThreadsData>; leads: Source<Lead[]>; speed: Source<SpeedRun[]>; search: Source<SearchData> };
+type Sources = { meta: Source<MetaData>; threads?: Source<ThreadsData>; tiktok?: Source<TikTokData>; leads: Source<Lead[]>; speed: Source<SpeedRun[]>; search: Source<SearchData> };
 
 const RANGES = [
   { n: 1, label: "today" },
@@ -55,6 +56,14 @@ const srcName = (k: string) => SOURCE_NAMES[k] || k;
 
 export function Desk() {
   const [range, setRange] = useState(7);
+  // After the one-time TikTok sign-in, /api/tiktok/callback returns here with ?tiktok=connected (or the reason it failed).
+  const [tiktokMsg, setTiktokMsg] = useState<string | null>(null);
+  useEffect(() => {
+    const v = new URLSearchParams(location.search).get("tiktok");
+    if (!v) return;
+    setTiktokMsg(v === "connected" ? "TikTok is connected. Its videos show in views and posts within a minute." : `TikTok didn't connect: ${v}`);
+    history.replaceState(null, "", location.pathname);
+  }, []);
   const [stats, setStats] = useState<Stats | null>(null);
   const [sources, setSources] = useState<Sources | null>(null);
   const [vercel, setVercel] = useState<Source<VercelData> | null>(null);
@@ -165,6 +174,7 @@ export function Desk() {
       </header>
 
       {stats && !stats.ok && <p className={`glass ${s.banner}`}>{stats.reason}</p>}
+      {tiktokMsg && <p className={`glass ${s.banner}`}>{tiktokMsg}</p>}
 
       {/* Now strip */}
       <section className={s.now}>
@@ -254,8 +264,8 @@ export function Desk() {
           <BarList rows={stats?.pages || []} empty="no page views in this range" />
         </Card>
 
-        <AllTimeCard meta={sources?.meta} threads={sources?.threads} />
-        <PostsCard meta={sources?.meta} threads={sources?.threads} campaigns={stats?.campaigns || []} />
+        <AllTimeCard meta={sources?.meta} threads={sources?.threads} tiktok={sources?.tiktok} />
+        <PostsCard meta={sources?.meta} threads={sources?.threads} tiktok={sources?.tiktok} campaigns={stats?.campaigns || []} />
         <CommentsCard />
 
         <LeadsCard src={sources?.leads} />
@@ -299,23 +309,24 @@ function SetupNote({ src }: { src?: Source<unknown> }) {
 }
 
 const DAY = 86_400_000;
-type Plat = "instagram" | "facebook" | "threads";
-const PLAT_NAME: Record<Plat, string> = { instagram: "Instagram", facebook: "Facebook", threads: "Threads" };
+type Plat = "instagram" | "facebook" | "threads" | "tiktok";
+const PLAT_NAME: Record<Plat, string> = { instagram: "Instagram", facebook: "Facebook", threads: "Threads", tiktok: "TikTok" };
 const fmt = (n: number) => n.toLocaleString("en-ZA");
 
-/** Every post from Instagram, Facebook and Threads, newest first. */
-function allPosts(meta?: Source<MetaData>, threads?: Source<ThreadsData>): Post[] {
-  return [...(meta?.data?.posts || []), ...(threads?.data?.posts || [])].sort((a, b) => (a.at < b.at ? 1 : -1));
+/** Every post from Instagram, Facebook, Threads and TikTok, newest first. */
+function allPosts(meta?: Source<MetaData>, threads?: Source<ThreadsData>, tiktok?: Source<TikTokData>): Post[] {
+  return [...(meta?.data?.posts || []), ...(threads?.data?.posts || []), ...(tiktok?.data?.posts || [])].sort((a, b) => (a.at < b.at ? 1 : -1));
 }
 
-/** All-time and 30-day views per platform: every post Meta and Threads return, added up. TikTok, X and LinkedIn are posted via Buffer and not connected. */
-function AllTimeCard({ meta, threads }: { meta?: Source<MetaData>; threads?: Source<ThreadsData> }) {
+/** All-time and 30-day views per platform: every post Meta and Threads return, added up. X and LinkedIn are posted via Buffer and not connected. */
+function AllTimeCard({ meta, threads, tiktok }: { meta?: Source<MetaData>; threads?: Source<ThreadsData>; tiktok?: Source<TikTokData> }) {
   const since = Date.now() - 30 * DAY;
-  const posts = allPosts(meta, threads);
+  const posts = allPosts(meta, threads, tiktok);
   const plats: { k: Plat; src?: Source<unknown>; known: boolean }[] = [
     { k: "instagram", src: meta, known: !!meta?.data?.viewsKnown },
     { k: "facebook", src: meta, known: !!meta?.data?.posts.some((p) => p.platform === "facebook" && p.metrics.views !== undefined) },
     { k: "threads", src: threads, known: !!threads?.data?.posts.some((p) => p.metrics.views !== undefined) },
+    { k: "tiktok", src: tiktok, known: !!tiktok?.data },
   ];
   const rows = plats.map((p) => {
     const mine = posts.filter((x) => x.platform === p.k);
@@ -337,6 +348,7 @@ function AllTimeCard({ meta, threads }: { meta?: Source<MetaData>; threads?: Sou
     >
       <SetupNote src={meta} />
       <SetupNote src={threads} />
+      <SetupNote src={tiktok} />
       {meta?.data && !meta.data.viewsKnown && (
         <p className={s.note}>
           Meta isn&apos;t sharing Instagram view counts with the Desk, so they show as —, not 0.
@@ -389,10 +401,10 @@ function AllTimeCard({ meta, threads }: { meta?: Source<MetaData>; threads?: Sou
                 )}
               </li>
             ))}
-            {(["tiktok", "x", "linkedin"] as const).map((k) => (
+            {(["x", "linkedin"] as const).map((k) => (
               <li key={k}>
                 <span className={s.platform}>
-                  <SocialIcon k={k} size={20} /> {k === "tiktok" ? "TikTok" : k === "x" ? "X" : "LinkedIn"}
+                  <SocialIcon k={k} size={20} /> {k === "x" ? "X" : "LinkedIn"}
                 </span>
                 <span className="muted">not connected (posted via Buffer)</span>
               </li>
@@ -609,7 +621,7 @@ function InboxCard() {
 
 /** One piece of content goes out to Instagram, Facebook and Threads on the same day: those posts share a row here. */
 type Piece = { key: string; at: string; caption: string; thumb?: string; posts: Post[]; views: number; likes: number; comments: number; campaigns: string[] };
-const PLAT_ORDER: Post["platform"][] = ["instagram", "facebook", "threads"];
+const PLAT_ORDER: Post["platform"][] = ["instagram", "facebook", "threads", "tiktok"];
 const count = (n: number, word: string) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
 
 function groupPieces(posts: Post[]): Piece[] {
@@ -635,12 +647,12 @@ function groupPieces(posts: Post[]): Piece[] {
 }
 
 /** Posts from the last 30 days, one row per piece with each platform's views beside it; the three most viewed are marked. */
-function PostsCard({ meta, threads, campaigns }: { meta?: Source<MetaData>; threads?: Source<ThreadsData>; campaigns: { key: string; n: number; briefs?: number }[] }) {
+function PostsCard({ meta, threads, tiktok, campaigns }: { meta?: Source<MetaData>; threads?: Source<ThreadsData>; tiktok?: Source<TikTokData>; campaigns: { key: string; n: number; briefs?: number }[] }) {
   const [sort, setSort] = useState<"new" | "views">("new");
   const [all, setAll] = useState(false);
   const clicks = new Map(campaigns.map((c) => [c.key, c]));
   const since = Date.now() - 30 * DAY;
-  const pieces = groupPieces(allPosts(meta, threads).filter((p) => Date.parse(p.at) >= since));
+  const pieces = groupPieces(allPosts(meta, threads, tiktok).filter((p) => Date.parse(p.at) >= since));
   const ranked = [...pieces].sort((a, b) => b.views - a.views);
   const top = new Set(ranked.filter((g) => g.views > 0).slice(0, 3).map((g) => g.key));
   const maxViews = Math.max(1, ranked[0]?.views || 0);
@@ -648,7 +660,7 @@ function PostsCard({ meta, threads, campaigns }: { meta?: Source<MetaData>; thre
   const shown = all ? list : list.slice(0, 6);
   const total = pieces.reduce((t, g) => t + g.views, 0);
   const date = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
-  const live = meta?.status === "live" || threads?.status === "live";
+  const live = meta?.status === "live" || threads?.status === "live" || tiktok?.status === "live";
   return (
     <Card
       title="posts · last 30 days"
@@ -666,7 +678,7 @@ function PostsCard({ meta, threads, campaigns }: { meta?: Source<MetaData>; thre
           <Status src={meta} />
         </span>
       }
-      hint="One row per piece: the same video on Instagram, Facebook and Threads on the same day is grouped, with each platform's views beside it. The three most viewed are marked. Site visits and enquiries come from the post's tracked link."
+      hint="One row per piece: the same video on Instagram, Facebook, Threads and TikTok on the same day is grouped, with each platform's views beside it. The three most viewed are marked. Site visits and enquiries come from the post's tracked link."
     >
       {live && !pieces.length && <p className={s.empty}>no posts in the last 30 days.</p>}
       {pieces.length > 0 && (
@@ -729,7 +741,7 @@ function PostsCard({ meta, threads, campaigns }: { meta?: Source<MetaData>; thre
           )}
         </>
       )}
-      <p className={s.note}>TikTok, X and LinkedIn aren&apos;t counted here: they post through Buffer, which doesn&apos;t share views. Their clicks still show under sources and campaigns.</p>
+      <p className={s.note}>X and LinkedIn aren&apos;t counted here: they post through Buffer, which doesn&apos;t share views. Their clicks still show under sources and campaigns.</p>
     </Card>
   );
 }
@@ -1114,7 +1126,8 @@ function Connections({ stats, sources, vercel }: { stats: Stats | null; sources:
     ["Lead sheet", sources?.leads.status || "loading", sources?.leads.note || "enquiries from the sheet"],
     ["Google Search Console", sources?.search.status || "loading", sources?.search.note || "searches and clicks"],
     ["PageSpeed", sources?.speed.status || "loading", sources?.speed.note || "daily speed test"],
-    ["TikTok, X, LinkedIn", "not connected", "posted via Buffer, which doesn't pass their stats on; clicks still count via tracked links"],
+    ["TikTok", sources?.tiktok?.status || "loading", sources?.tiktok?.note || "video views, likes, comments and shares"],
+    ["X, LinkedIn", "not connected", "posted via Buffer, which doesn't pass their stats on; clicks still count via tracked links"],
   ];
   return (
     <Card title="connections" className={s.span12}>

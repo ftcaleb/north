@@ -8,7 +8,7 @@ import { failed, needsSetup, scrub, type Source } from "./types";
 export const GRAPH = "https://graph.facebook.com/v21.0";
 
 export type Post = {
-  platform: "instagram" | "facebook" | "threads";
+  platform: "instagram" | "facebook" | "threads" | "tiktok";
   id: string;
   at: string;
   caption: string;
