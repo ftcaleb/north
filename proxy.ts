@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySession, SESSION_COOKIE } from "@/lib/auth";
 
-/** Everything is private except the login page, the login call and the collector (which the public site calls). */
+/** Everything is private except the login page, the login call, the collector (which the public site calls) and the TikTok callback. */
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (pathname === "/login" || pathname.startsWith("/api/login") || pathname.startsWith("/api/collect") || pathname === "/robots.txt") {
+  // The TikTok callback arrives from tiktok.com, so the strict login cookie isn't sent with it. It checks its own
+  // one-time state cookie instead, which only /api/tiktok/connect (behind the login) hands out.
+  if (pathname === "/login" || pathname.startsWith("/api/login") || pathname.startsWith("/api/collect") || pathname === "/api/tiktok/callback" || pathname === "/robots.txt") {
     return NextResponse.next();
   }
   const ok = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
