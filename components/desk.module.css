@@ -314,3 +314,40 @@
   .postsAside { flex-wrap: wrap; justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .viewBar span, .piece, .platChip { transition: none; } }
+
+/* prospects */
+.prosActions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.prosActions .moreBtn { margin: 0; }
+.prosAdd { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 14px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.prosLabel { display: flex; flex-direction: column; gap: 6px; color: var(--fog); font-size: var(--ui-size-sm); }
+.prosText, .prosInput { font: inherit; color: var(--light); background: rgba(237, 238, 240, 0.05); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.prosText { resize: vertical; min-height: 110px; }
+.prosText:focus-visible, .prosInput:focus-visible, .prosHead:focus-visible { outline: 2px solid var(--light); outline-offset: 2px; }
+.prosRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.prosInput { flex: 1 1 180px; min-width: 0; }
+.prosItem { border-bottom: 1px solid var(--line); }
+.prosHead {
+  width: 100%; display: grid; grid-template-columns: 40px minmax(0, 1.1fr) minmax(0, 1.4fr) auto; align-items: center; gap: 16px;
+  padding: 12px 10px; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 12px;
+  transition: background 0.3s var(--ease-house);
+}
+.prosHead:hover { background: rgba(237, 238, 240, 0.04); }
+.prosScore { width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); color: var(--fog); font-variant-numeric: tabular-nums; font-weight: 500; }
+.prosScoreHot { border-color: var(--up); color: var(--up); background: rgba(143, 199, 166, 0.08); }
+.prosName { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prosReason { color: var(--fog); font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.prosContacts { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.prosContacts > span { display: inline-flex; align-items: center; font-size: 11px; color: var(--fog); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 8px; }
+.prosBody { padding: 0 10px 14px 66px; }
+.prosReasons { margin: 0 0 10px; padding-left: 18px; color: var(--light); font-size: 14px; line-height: 1.5; }
+.prosFacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin: 0; }
+.prosFacts dt { color: var(--fog); font-size: 12px; }
+.prosFacts dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .prosHead { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "s n" "s r" "s c"; row-gap: 6px; }
+  .prosHead > :nth-child(1) { grid-area: s; align-self: start; }
+  .prosHead > :nth-child(2) { grid-area: n; }
+  .prosReason { grid-area: r; }
+  .prosContacts { grid-area: c; justify-content: flex-start; }
+  .prosBody { padding-left: 10px; }
+}

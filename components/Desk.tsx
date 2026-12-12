@@ -16,6 +16,7 @@ import type { InboxThread, ThreadDetail } from "@/lib/inbox";
 import { suggestCommentReplies, suggestReplies, type Suggestion } from "@/lib/replies";
 import { ago, BarList, Card, Count, countryName, Delta, flag, LineChart, SocialIcon } from "./bits";
 import { Notify } from "./Notify";
+import { ProspectsCard } from "./Prospects";
 import s from "./desk.module.css";
 
 type Sources = { meta: Source<MetaData>; threads?: Source<ThreadsData>; tiktok?: Source<TikTokData>; leads: Source<Lead[]>; speed: Source<SpeedRun[]>; search: Source<SearchData> };
@@ -268,6 +269,7 @@ export function Desk() {
         <PostsCard meta={sources?.meta} threads={sources?.threads} tiktok={sources?.tiktok} campaigns={stats?.campaigns || []} />
         <CommentsCard />
 
+        <ProspectsCard />
         <LeadsCard src={sources?.leads} />
         <InboxCard />
 
