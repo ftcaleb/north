@@ -62,6 +62,12 @@ export type ProspectRow = {
   checked_at: string | null;
   notes: string;
   created_at: string;
+  heat?: "" | "hot" | "warm" | "later" | "out";
+  last_reply?: string;
+  replied_at?: string | null;
+  call_attempts?: number;
+  updated_at?: string;
+  clicks?: number; // pages viewed through our tracked link (added by the list route)
 };
 
 /** What the finder (or a paste in the Desk) hands over. */

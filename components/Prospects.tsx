@@ -6,20 +6,31 @@ import { Card, SocialIcon } from "./bits";
 import s from "./desk.module.css";
 
 type Counts = { total: number; checked: number; shortlisted: number; nosite: number; waiting: number };
-type View = "shortlist" | "all" | "nosite";
+type Sending = { mode: "off" | "test" | "on"; cap: number; pauseFrom: string; pauseUntil: string };
+type View = "shortlist" | "dms" | "nosite" | "contacted" | "all";
+type Preview = { email: { subject: string; text: string }; dm: string; whatsapp: string | null };
 const VIEWS: [View, string][] = [
   ["shortlist", "shortlist"],
+  ["dms", "DM queue"],
   ["nosite", "no website"],
+  ["contacted", "contacted"],
   ["all", "everyone"],
 ];
+const HIDE_REASON = /^(Target sector|In Gauteng|No email, phone)/;
 
-/** Prospects (12 Dec 2026): businesses the finder found, what the site check saw, and the score with its reasons. */
+/** Prospects (12 Dec 2026): hot leads to call, the sending switch, and every business found, checked and scored. */
 export function ProspectsCard() {
   const [view, setView] = useState<View>("shortlist");
   const [rows, setRows] = useState<ProspectRow[] | null>(null);
+  const [hot, setHot] = useState<ProspectRow[]>([]);
   const [counts, setCounts] = useState<Counts | null>(null);
+  const [sending, setSending] = useState<Sending | null>(null);
+  const [commentAuto, setCommentAuto] = useState(false);
+  const [today, setToday] = useState(0);
+  const [hasBooking, setHasBooking] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [preview, setPreview] = useState<Record<number, Preview>>({});
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const [sector, setSector] = useState("");
@@ -34,7 +45,12 @@ export function ProspectsCard() {
       const j = await r.json();
       if (j.ok) {
         setRows(j.rows);
+        setHot(j.hot || []);
         setCounts(j.counts);
+        setSending(j.sending);
+        setCommentAuto(!!j.commentDm?.auto);
+        setToday(j.sentToday || 0);
+        setHasBooking(!!j.booking);
         setErr(null);
       } else setErr(j.error || "couldn't load prospects");
     } catch {
@@ -47,7 +63,7 @@ export function ProspectsCard() {
     return () => clearInterval(t);
   }, [load]);
 
-  const post = async (body: object, label: string) => {
+  const post = async (body: object, label: string, reload = true) => {
     setBusy(label);
     setMsg(null);
     try {
@@ -60,7 +76,7 @@ export function ProspectsCard() {
       return null;
     } finally {
       setBusy(null);
-      load();
+      if (reload) load();
     }
   };
 
@@ -76,24 +92,123 @@ export function ProspectsCard() {
     const j = await post({ action: "check" }, "check");
     if (j?.ok) setMsg(`${j.checked} checked, ${j.shortlisted} made the shortlist, ${j.left} still waiting.`);
   };
+  const loadPreview = async (id: number) => {
+    const j = await post({ action: "preview", id }, `preview-${id}`, false);
+    if (j?.ok) setPreview((p) => ({ ...p, [id]: { email: j.email, dm: j.dm, whatsapp: j.whatsapp } }));
+  };
+  const copyAndOpen = async (p: ProspectRow) => {
+    const pv = preview[p.id];
+    if (!pv) return;
+    try {
+      await navigator.clipboard.writeText(pv.dm);
+      setMsg("Message copied. Paste it in the Instagram chat that just opened, send it, then press \"I sent it\".");
+    } catch {
+      setMsg("Couldn't copy automatically: select the message above and copy it.");
+    }
+    window.open(`https://ig.me/m/${encodeURIComponent(p.instagram)}`, "_blank", "noopener");
+  };
+  const setMode = (mode: Sending["mode"]) => {
+    if (mode === "on" && !confirm("Start sending first emails automatically, up to the daily cap, on weekdays from 9 to 4?")) return;
+    post({ action: "settings", sending: { mode } }, "mode");
+  };
+
+  const now = Date.now();
+  const callable = hot.filter((h) => !(h.call_attempts && h.updated_at && now - Date.parse(h.updated_at) < 20 * 3600_000));
+  const paused = sending && sending.pauseFrom && sending.pauseUntil && new Date(now + 2 * 3600_000).toISOString().slice(0, 10) >= sending.pauseFrom && new Date(now + 2 * 3600_000).toISOString().slice(0, 10) <= sending.pauseUntil;
 
   return (
     <Card
       title="prospects"
       className={s.span12}
       aside={
-        <span className={s.postsAside}>
-          <span className={s.seg} role="group" aria-label="which prospects">
-            {VIEWS.map(([v, label]) => (
-              <button key={v} className={view === v ? s.segOn : s.segBtn} onClick={() => setView(v)} aria-pressed={view === v}>
-                {label}
+        <span className={s.seg} role="group" aria-label="which prospects">
+          {VIEWS.map(([v, label]) => (
+            <button key={v} className={view === v ? s.segOn : s.segBtn} onClick={() => setView(v)} aria-pressed={view === v}>
+              {label}
+            </button>
+          ))}
+        </span>
+      }
+      hint="Businesses we could help. Each website is checked and scored 0 to 10 with the reasons shown; 7 and up is the shortlist. First emails go out by themselves only when sending is switched on. Anyone who replies with interest shows up at the top as a call card, and you get an email."
+    >
+      <span id="prospects" />
+      {callable.length > 0 && (
+        <section className={s.callList} aria-label="hot leads to call">
+          {callable.map((h) => {
+            const top = (h.reasons || []).filter((r) => !HIDE_REASON.test(r)).slice(0, 3);
+            const tel = h.phone || h.whatsapp;
+            return (
+              <article key={h.id} className={s.callCard}>
+                <header className={s.callHead}>
+                  <strong>Call {h.name}</strong>
+                  <span className={s.postDate}>{h.replied_at ? `replied ${new Date(h.replied_at).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}{h.call_attempts ? ` · tried ${h.call_attempts}×` : ""}</span>
+                </header>
+                {h.last_reply && <blockquote className={s.callQuote}>{h.last_reply}</blockquote>}
+                {top.length > 0 && (
+                  <ul className={s.prosReasons}>
+                    {top.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                )}
+                <p className={s.callOffer}>{h.domain ? `Offer: fix the points above and make ${h.domain} quick on phones, with enquiries landing on WhatsApp.` : `Offer: a simple, fast site for ${h.name} with an enquiry form that reaches them on WhatsApp.`}</p>
+                <div className={s.prosActions}>
+                  {tel ? (
+                    <a className={s.segOn} href={`tel:${tel}`}>
+                      call {tel}
+                    </a>
+                  ) : (
+                    <span className={s.note}>No number found: reply in the email thread or DM.</span>
+                  )}
+                  <button className={s.moreBtn} onClick={() => post({ action: "call", id: h.id, outcome: "interested" }, "call")}>
+                    interested, meeting set
+                  </button>
+                  <button className={s.moreBtn} onClick={() => post({ action: "call", id: h.id, outcome: "no_answer" }, "call")}>
+                    no answer
+                  </button>
+                  <button className={s.moreBtn} onClick={() => post({ action: "call", id: h.id, outcome: "not_fit" }, "call")}>
+                    not a fit
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {sending && (
+        <div className={s.sendBar}>
+          <span className={s.sendLabel}>first emails</span>
+          <span className={s.seg} role="group" aria-label="sending">
+            {(["off", "test", "on"] as const).map((m) => (
+              <button key={m} className={sending.mode === m ? s.segOn : s.segBtn} onClick={() => setMode(m)} aria-pressed={sending.mode === m} disabled={busy === "mode"}>
+                {m === "off" ? "off" : m === "test" ? "test (5 a day)" : "on"}
               </button>
             ))}
           </span>
-        </span>
-      }
-      hint="Businesses we could help. Each website is checked (speed on phones, padlock, mobile layout, enquiry form, dates) and scored 0 to 10 with the reasons shown; 7 and up is the shortlist. Nothing is sent from here yet."
-    >
+          {sending.mode === "on" && (
+            <label className={s.sendCap}>
+              up to{" "}
+              <select value={sending.cap} onChange={(e) => post({ action: "settings", sending: { cap: Number(e.target.value) } }, "cap")}>
+                {[5, 10, 15, 20, 25, 30].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>{" "}
+              a day
+            </label>
+          )}
+          <span className={s.postDate}>
+            {today} sent today{paused ? ` · paused ${sending.pauseFrom} to ${sending.pauseUntil}` : " · weekdays 9 to 4"}
+            {!hasBooking ? " · no booking link set yet" : ""}
+          </span>
+          <label className={s.sendCap} title="When someone comments the keyword (SITE) on our Instagram posts, they get one automatic DM asking for their website.">
+            <input type="checkbox" checked={commentAuto} onChange={(e) => post({ action: "settings", commentDm: { auto: e.target.checked } }, "cdm")} /> auto-DM on &ldquo;SITE&rdquo; comments
+          </label>
+        </div>
+      )}
+
       {counts && (
         <p className={s.piecesSum}>
           <span className="num">{counts.total}</span> found · <span className="num">{counts.checked}</span> checked · <span className="num">{counts.shortlisted}</span> on the shortlist ·{" "}
@@ -127,23 +242,35 @@ export function ProspectsCard() {
           </div>
         </div>
       )}
-      {rows && !rows.length && !err && <p className={s.empty}>{view === "shortlist" ? "nobody on the shortlist yet." : "nothing here yet."}</p>}
+      {rows && !rows.length && !err && <p className={s.empty}>{view === "shortlist" ? "nobody on the shortlist yet." : view === "dms" ? "no one to DM right now." : "nothing here yet."}</p>}
       {rows && rows.length > 0 && (
         <ul className={s.pieces}>
           {rows.map((p) => {
             const isOpen = open === p.id;
             const a = p.audit;
+            const pv = preview[p.id];
             return (
               <li key={p.id} className={s.prosItem}>
-                <button className={s.prosHead} onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen}>
+                <button
+                  className={s.prosHead}
+                  onClick={() => {
+                    setOpen(isOpen ? null : p.id);
+                    if (!isOpen && !pv && p.checked_at) loadPreview(p.id);
+                  }}
+                  aria-expanded={isOpen}
+                >
                   <span className={p.score !== null && p.score >= 7 ? `${s.prosScore} ${s.prosScoreHot}` : s.prosScore}>{p.score ?? "–"}</span>
                   <span className={s.pieceText}>
                     <strong className={s.prosName}>{p.name}</strong>
-                    <span className={s.postDate}>
-                      {[p.sector, p.city, p.domain || (p.instagram ? `@${p.instagram}` : "no website")].filter(Boolean).join(" · ")}
-                    </span>
+                    <span className={s.postDate}>{[p.sector, p.city, p.domain || (p.instagram ? `@${p.instagram}` : "no website")].filter(Boolean).join(" · ")}</span>
                   </span>
-                  <span className={s.prosReason}>{p.checked_at ? p.reasons[0] || "nothing to fix found" : "waiting to be checked"}</span>
+                  <span className={s.prosReason}>
+                    {view === "contacted"
+                      ? `${p.status}${p.heat ? ` · ${p.heat}` : ""}${p.clicks ? ` · opened ${p.clicks} page${p.clicks === 1 ? "" : "s"}` : ""}`
+                      : p.checked_at
+                        ? (p.reasons || []).find((r) => !HIDE_REASON.test(r)) || "nothing to fix found"
+                        : "waiting to be checked"}
+                  </span>
                   <span className={s.prosContacts} aria-label="ways to reach them">
                     {p.email && <span title={p.email}>email</span>}
                     {p.phone && <span title={p.phone}>phone</span>}
@@ -157,7 +284,7 @@ export function ProspectsCard() {
                 </button>
                 {isOpen && (
                   <div className={s.prosBody}>
-                    {p.reasons.length > 0 && (
+                    {p.reasons?.length > 0 && (
                       <ul className={s.prosReasons}>
                         {p.reasons.map((r) => (
                           <li key={r}>{r}</li>
@@ -187,12 +314,6 @@ export function ProspectsCard() {
                           <dd>
                             <a href={`tel:${p.phone}`}>{p.phone}</a>
                           </dd>
-                        </div>
-                      )}
-                      {p.whatsapp && (
-                        <div>
-                          <dt>WhatsApp</dt>
-                          <dd>{p.whatsapp}</dd>
                         </div>
                       )}
                       {p.instagram && (
@@ -230,18 +351,55 @@ export function ProspectsCard() {
                       </div>
                     </dl>
                     {p.notes && <p className={s.note}>{p.notes}</p>}
+                    {pv && (
+                      <div className={s.prosPreview}>
+                        <p className={s.sendLabel}>first email{p.email ? ` to ${p.email}` : " (no email address found)"}</p>
+                        <p className={s.prosSubject}>{pv.email.subject}</p>
+                        <pre className={s.prosMail}>{pv.email.text}</pre>
+                        {(p.instagram || p.whatsapp) && (
+                          <>
+                            <p className={s.sendLabel}>DM</p>
+                            <pre className={s.prosMail}>{pv.dm}</pre>
+                          </>
+                        )}
+                      </div>
+                    )}
                     <div className={s.prosActions}>
-                      {p.status !== "shortlisted" && (
+                      {pv && (
+                        <button className={s.moreBtn} onClick={() => post({ action: "test", id: p.id }, `test-${p.id}`).then((j) => j?.ok && setMsg("Test sent to your own inbox."))} disabled={busy === `test-${p.id}`}>
+                          {busy === `test-${p.id}` ? "sending…" : "email me a test"}
+                        </button>
+                      )}
+                      {pv && p.instagram && p.status === "shortlisted" && (
+                        <button className={s.segOn} onClick={() => copyAndOpen(p)}>
+                          copy and open Instagram DM
+                        </button>
+                      )}
+                      {pv?.whatsapp && p.status === "shortlisted" && (
+                        <a className={s.segOn} href={pv.whatsapp} target="_blank" rel="noreferrer">
+                          open WhatsApp with the message
+                        </a>
+                      )}
+                      {(p.instagram || p.whatsapp) && p.status === "shortlisted" && (
+                        <button className={s.moreBtn} onClick={() => post({ action: "dm_sent", id: p.id, channel: p.instagram ? "instagram" : "whatsapp" }, "dm")}>
+                          I sent it
+                        </button>
+                      )}
+                      {p.status !== "shortlisted" && !["sent", "replied", "meeting", "won", "do_not_contact"].includes(p.status) && (
                         <button className={s.moreBtn} onClick={() => post({ action: "status", id: p.id, status: "shortlisted" }, "status")}>
                           put on shortlist
                         </button>
                       )}
-                      <button className={s.moreBtn} onClick={() => post({ action: "status", id: p.id, status: "later" }, "status")}>
-                        later
-                      </button>
-                      <button className={s.moreBtn} onClick={() => post({ action: "status", id: p.id, status: "not_fit" }, "status")}>
-                        not a fit
-                      </button>
+                      {!["do_not_contact", "won"].includes(p.status) && (
+                        <>
+                          <button className={s.moreBtn} onClick={() => post({ action: "status", id: p.id, status: "later" }, "status")}>
+                            later
+                          </button>
+                          <button className={s.moreBtn} onClick={() => post({ action: "status", id: p.id, status: "not_fit" }, "status")}>
+                            not a fit
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}

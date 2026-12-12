@@ -71,9 +71,9 @@ export async function addProspects(items: ProspectInput[]): Promise<AddResult> {
   return out;
 }
 
-const COLS = "id,name,domain,website,email,phone,whatsapp,instagram,city,sector,source,source_url,status,score,reasons,audit,checked_at,notes,created_at";
+const COLS = "id,name,domain,website,email,phone,whatsapp,instagram,city,sector,source,source_url,status,score,reasons,audit,checked_at,notes,created_at,heat,last_reply,replied_at,call_attempts,updated_at";
 
-export type ProspectView = "shortlist" | "all" | "nosite" | "unchecked";
+export type ProspectView = "shortlist" | "all" | "nosite" | "unchecked" | "hot" | "dms" | "contacted";
 
 export async function listProspects(view: ProspectView, limit = 100): Promise<ProspectRow[]> {
   const q: Record<ProspectView, string> = {
@@ -81,6 +81,10 @@ export async function listProspects(view: ProspectView, limit = 100): Promise<Pr
     all: "status=not.in.(not_fit,do_not_contact)&order=created_at.desc",
     nosite: "domain=is.null&status=not.in.(not_fit,do_not_contact)&order=score.desc.nullslast",
     unchecked: "checked_at=is.null&order=created_at",
+    hot: "heat=eq.hot&status=in.(replied,meeting)&order=replied_at.desc",
+    // The daily DM queue: shortlisted, reachable on Instagram or WhatsApp, not contacted yet.
+    dms: "status=eq.shortlisted&or=(instagram.neq.,whatsapp.neq.)&order=score.desc",
+    contacted: "status=in.(sent,replied,meeting,won,later)&order=updated_at.desc",
   };
   return (await rest(`prospects?select=${COLS}&${q[view]}&limit=${limit}`)).json();
 }

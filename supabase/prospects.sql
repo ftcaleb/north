@@ -65,6 +65,24 @@ create table if not exists public.suppression (
   added_at timestamptz not null default now()
 );
 
+-- Replies and calls (part 3): how warm a prospect is, what they said, and how often we tried to call.
+alter table public.prospects add column if not exists heat text not null default '' check (heat in ('', 'hot', 'warm', 'later', 'out'));
+alter table public.prospects add column if not exists last_reply text not null default '';
+alter table public.prospects add column if not exists replied_at timestamptz;
+alter table public.prospects add column if not exists call_attempts int not null default 0;
+create index if not exists prospects_heat on public.prospects (heat, replied_at desc) where heat <> '';
+
+-- Settings the Desk changes (sending on/off and the daily cap, the comment-to-DM switch). Sending starts OFF.
+create table if not exists public.prospect_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+insert into public.prospect_settings (key, value) values
+  ('sending', '{"mode": "off", "cap": 5, "pauseFrom": "2026-12-19", "pauseUntil": "2027-01-04"}'::jsonb),
+  ('comment_dm', '{"auto": false, "keyword": "SITE"}'::jsonb)
+on conflict (key) do nothing;
+
 -- Businesses marked "not a fit" that were never contacted are removed after 90 days (keep only data we use).
 create or replace function public.prospects_cleanup() returns void language sql security definer as $$
   delete from public.prospects p
@@ -77,6 +95,7 @@ alter table public.prospects enable row level security;
 alter table public.prospect_signals enable row level security;
 alter table public.prospect_messages enable row level security;
 alter table public.suppression enable row level security;
-revoke all on public.prospects, public.prospect_signals, public.prospect_messages, public.suppression from anon, authenticated;
-grant select, insert, update, delete on public.prospects, public.prospect_signals, public.prospect_messages, public.suppression to service_role;
+alter table public.prospect_settings enable row level security;
+revoke all on public.prospects, public.prospect_signals, public.prospect_messages, public.suppression, public.prospect_settings from anon, authenticated;
+grant select, insert, update, delete on public.prospects, public.prospect_signals, public.prospect_messages, public.suppression, public.prospect_settings to service_role;
 revoke all on function public.prospects_cleanup() from anon, authenticated;

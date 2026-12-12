@@ -1,3 +1,6 @@
 {
-  "crons": [{ "path": "/api/prospects/scan", "schedule": "17 1 * * *" }]
+  "crons": [
+    { "path": "/api/prospects/scan", "schedule": "17 1 * * *" },
+    { "path": "/api/prospects/send", "schedule": "23 7 * * 1-5" }
+  ]
 }
