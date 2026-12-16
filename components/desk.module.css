@@ -365,3 +365,11 @@
 .prosPreview { margin: 12px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
 .prosSubject { margin: 0; font-weight: 500; }
 .prosMail { margin: 0 0 6px; white-space: pre-wrap; font: 13px/1.5 var(--font-display); color: var(--light); max-height: 320px; overflow: auto; }
+/* The Desk's own confirm pop-up (16 Dec 2026), used instead of the browser's alert boxes. */
+.confirm { width: min(440px, 100%); padding: 22px; animation: confirmIn 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.confirmTitle { margin: 0; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; color: var(--light); line-height: 1.35; }
+.confirmBody { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: var(--fog); white-space: pre-line; }
+.confirmBar { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+.btnDanger { font: inherit; font-size: var(--ui-size-sm); padding: 8px 16px; border-radius: 999px; cursor: pointer; border: 1px solid rgba(217, 154, 154, 0.5); background: var(--down); color: var(--abyss); }
+@keyframes confirmIn { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .confirm { animation: none; } }

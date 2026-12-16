@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ProspectRow } from "@/lib/prospects/types";
 import { Card, SocialIcon } from "./bits";
+import { useConfirm } from "./Confirm";
 import s from "./desk.module.css";
 
 type Counts = { total: number; checked: number; shortlisted: number; nosite: number; waiting: number };
@@ -107,8 +108,17 @@ export function ProspectsCard() {
     }
     window.open(`https://ig.me/m/${encodeURIComponent(p.instagram)}`, "_blank", "noopener");
   };
-  const setMode = (mode: Sending["mode"]) => {
-    if (mode === "on" && !confirm("Start sending first emails automatically, up to the daily cap, on weekdays from 9 to 4?")) return;
+  const [confirmBox, ask] = useConfirm();
+  const setMode = async (mode: Sending["mode"]) => {
+    if (mode === "on") {
+      const yes = await ask({
+        title: "Start sending first emails?",
+        body: `The Desk will email businesses on the shortlist by itself, up to ${sending?.cap ?? "the daily"} a day, on weekdays from 9 to 4. Each business gets one email at most, and you can switch this off at any time.`,
+        ok: "Start sending",
+        cancel: "Not yet",
+      });
+      if (!yes) return;
+    }
     post({ action: "settings", sending: { mode } }, "mode");
   };
 
@@ -132,6 +142,7 @@ export function ProspectsCard() {
       hint="Businesses we could help. Each website is checked and scored 0 to 10 with the reasons shown; 7 and up is the shortlist. First emails go out by themselves only when sending is switched on. Anyone who replies with interest shows up at the top as a call card, and you get an email."
     >
       <span id="prospects" />
+      {confirmBox}
       {callable.length > 0 && (
         <section className={s.callList} aria-label="hot leads to call">
           {callable.map((h) => {
