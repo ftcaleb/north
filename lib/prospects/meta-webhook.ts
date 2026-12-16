@@ -2,7 +2,7 @@ import { GRAPH } from "../sources/meta";
 import { scrub } from "../sources/types";
 import { cleanWebsite } from "./clean";
 import { alertOwner } from "./sender";
-import { getSetting } from "./settings";
+import { getSetting, setSetting } from "./settings";
 import { addProspects } from "./store";
 import { handleReply, prospectForInstagram } from "./replies";
 
@@ -48,23 +48,61 @@ async function usernameOf(igsid: string): Promise<string> {
   return String(j?.username || "").toLowerCase();
 }
 
+/** Comments already handled (webhook or poll), so nobody gets the DM twice. Keeps the newest 1,000 ids. */
+async function seen(id: string): Promise<boolean> {
+  const s = await getSetting("comment_seen");
+  return s.ids.includes(id);
+}
+async function markSeen(id: string): Promise<void> {
+  const s = await getSetting("comment_seen");
+  if (!s.ids.includes(id)) await setSetting("comment_seen", { ids: [id, ...s.ids].slice(0, 1000) });
+}
+
+/** A comment on one of our posts. With the keyword (default SITE): add the commenter, send ONE private reply when the
+ *  switch is on, and email Caleb. Returns true when it was a keyword comment seen for the first time. */
+export async function keywordComment(id: string, username: string, text: string): Promise<boolean> {
+  const who = username.toLowerCase();
+  const s = await getSetting("comment_dm");
+  const kw = new RegExp(`\\b${s.keyword.replace(/[^A-Za-z0-9]/g, "")}\\b`, "i");
+  if (!id || !who || who === OUR() || !kw.test(text)) return false;
+  if (await seen(id)) return false;
+  await markSeen(id);
+  await addProspects([{ instagram: who, source: "comment", signal: { kind: "comment", detail: text.slice(0, 300) } }]);
+  const err = s.auto ? await privateReply(id) : "the automatic reply is switched off";
+  await alertOwner(
+    `@${who} asked for a site check`,
+    `@${who} commented "${text.slice(0, 200)}" on one of our posts.\n\n${err ? `No automatic DM was sent (${err}). Reply from Instagram or the Desk.` : "They got the automatic DM asking for their website."}`,
+  );
+  return true;
+}
+
+/** Checks the comments on our posts from the last 7 days (Meta allows a private reply up to 7 days after a comment).
+ *  Called every 10 minutes by the lead sheet's Apps Script, so this works without Meta's webhook review. */
+export async function pollComments(): Promise<{ posts: number; comments: number; handled: number }> {
+  const out = { posts: 0, comments: 0, handled: 0 };
+  const since = Date.now() - 7 * 86400_000;
+  const media = await fetch(`${GRAPH}/${IG()}/media?fields=id,timestamp,comments_count&limit=15&access_token=${encodeURIComponent(token())}`, { cache: "no-store" }).then((r) => r.json());
+  if (media?.error) throw new Error(scrub(media.error.message, 140));
+  for (const m of media?.data || []) {
+    if (Date.parse(m.timestamp) < since) continue;
+    out.posts++;
+    if (!m.comments_count) continue;
+    const c = await fetch(`${GRAPH}/${m.id}/comments?fields=id,text,username,timestamp&limit=50&access_token=${encodeURIComponent(token())}`, { cache: "no-store" }).then((r) => r.json());
+    for (const k of c?.data || []) {
+      out.comments++;
+      if (await keywordComment(String(k.id), String(k.username || ""), String(k.text || ""))) out.handled++;
+    }
+  }
+  return out;
+}
+
 export async function handleMetaEvent(body: any): Promise<void> {
   if (body?.object !== "instagram") return;
   for (const entry of body.entry || []) {
     for (const ch of entry.changes || []) {
       if (ch.field !== "comments") continue;
       const v = ch.value || {};
-      const who = String(v.from?.username || "").toLowerCase();
-      const text = String(v.text || "");
-      const s = await getSetting("comment_dm");
-      const kw = new RegExp(`\\b${s.keyword.replace(/[^A-Za-z0-9]/g, "")}\\b`, "i");
-      if (!who || who === OUR() || !kw.test(text)) continue;
-      await addProspects([{ instagram: who, source: "comment", signal: { kind: "comment", detail: text.slice(0, 300) } }]);
-      const err = s.auto && v.id ? await privateReply(String(v.id)) : "the automatic reply is switched off";
-      await alertOwner(
-        `@${who} asked for a site check`,
-        `@${who} commented "${text.slice(0, 200)}" on one of our posts.\n\n${err ? `No automatic DM was sent (${err}). Reply from Instagram or the Desk.` : "They got the automatic DM asking for their website."}`,
-      );
+      await keywordComment(String(v.id || ""), String(v.from?.username || ""), String(v.text || ""));
     }
     for (const m of entry.messaging || []) {
       if (!m.message || m.message.is_echo) continue;

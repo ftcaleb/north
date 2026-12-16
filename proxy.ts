@@ -6,7 +6,7 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   // The TikTok callback arrives from tiktok.com, so the strict login cookie isn't sent with it. It checks its own
   // one-time state cookie instead, which only /api/tiktok/connect (behind the login) hands out.
-  if (pathname === "/login" || pathname.startsWith("/api/login") || pathname.startsWith("/api/collect") || pathname === "/api/tiktok/callback" || pathname === "/api/prospects/import" || pathname === "/api/prospects/scan" || pathname === "/api/prospects/send" || pathname === "/api/prospects/reply" || pathname === "/api/optout" || pathname === "/api/meta/webhook" || pathname === "/robots.txt") {
+  if (pathname === "/login" || pathname.startsWith("/api/login") || pathname.startsWith("/api/collect") || pathname === "/api/tiktok/callback" || pathname === "/api/prospects/import" || pathname === "/api/prospects/scan" || pathname === "/api/prospects/send" || pathname === "/api/prospects/reply" || pathname === "/api/optout" || pathname === "/api/meta/webhook" || pathname === "/api/meta/poll" || pathname === "/robots.txt") {
     return NextResponse.next();
   }
   const ok = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
