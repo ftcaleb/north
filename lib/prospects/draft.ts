@@ -119,8 +119,12 @@ export function reportFor(p: DraftInput, l: Links): { subject: string; text: str
     if (typeof a?.mobileScore === "number" && a.mobileScore < 80) lines.push("- Make it load fast on phones, where most of your visitors are");
     if (a?.form === false) lines.push("- Add an enquiry form that lands in your inbox and on WhatsApp");
     lines.push("- Make sure Google shows the right title and description for you");
+    lines.push(
+      "",
+      "Or, if you'd rather start fresh, we can redesign the whole site: a new look that fits the business today, built fast for phones, with an enquiry form and Google set up properly from day one. You keep your domain, and the old site stays up until the new one is ready.",
+    );
   }
-  lines.push("", `Happy to walk you through it${l.booking ? ` in 15 minutes: ${l.booking}` : ""}. Or just reply here, or WhatsApp me on 079 670 7038.`, "", "Caleb", `NorthTech · ${l.site}`);
+  lines.push("", `Happy to walk you through ${p.domain ? "either option" : "it"}${l.booking ? ` in 15 minutes: ${l.booking}` : ""}. Or just reply here, or WhatsApp me on 079 670 7038.`, "", "Caleb", `NorthTech · ${l.site}`);
   return { subject: `Your site check${p.domain ? `: ${p.domain}` : ""}`, text: lines.join("\n") };
 }
 
