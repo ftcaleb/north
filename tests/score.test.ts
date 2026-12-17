@@ -55,3 +55,33 @@ test("score never passes 10", () => {
   });
   assert.equal(r.score, 10);
 });
+
+// 17 Dec 2026: the shortlist bar and the false-claim guards.
+import { emailFor as _emailFor } from "../lib/prospects/draft.ts";
+import { cleanEmail as _cleanEmail } from "../lib/prospects/clean.ts";
+test("a no-website business in a target sector in Gauteng, with a phone, makes the shortlist", () => {
+  const r = scoreProspect({ audit: null, hasWebsite: false, sector: "pre-school", city: "Centurion", contact: { email: false, phone: true, whatsapp: false, instagram: false }, signals: [] });
+  assert.ok(r.score >= SHORTLIST_AT, `score ${r.score}`);
+});
+test("construction and law firms are target sectors; Springs is Gauteng", () => {
+  const r = scoreProspect({ audit: null, hasWebsite: false, sector: "construction company", city: "Springs", contact: { email: true, phone: false, whatsapp: false, instagram: false }, signals: [] });
+  assert.ok(r.reasons.some((x) => x.startsWith("Target sector")) && r.reasons.some((x) => x.startsWith("In Gauteng")));
+  const l = scoreProspect({ audit: null, hasWebsite: false, sector: "law firm", city: "Pretoria", contact: { email: true, phone: false, whatsapp: false, instagram: false }, signals: [] });
+  assert.ok(l.reasons.some((x) => x.startsWith("Target sector")));
+});
+test("a free builder address scores and is named", () => {
+  const r = scoreProspect({ audit: { checkedAt: "", url: "https://littletoddlers.wixsite.com/home", reachable: true, https: true, viewport: true, form: true, title: "x", description: true, builder: "Wix" } as any, hasWebsite: true, sector: "pre-school", city: "Centurion", contact: { email: true, phone: true, whatsapp: false, instagram: false }, signals: [] });
+  assert.ok(r.reasons.some((x) => x.includes("free builder address")));
+  assert.ok(r.score >= SHORTLIST_AT, `score ${r.score}`);
+});
+test("a 403 is never claimed as a dead site", () => {
+  const r = scoreProspect({ audit: { checkedAt: "", url: "https://x.yolasite.com", reachable: false, status: 403 } as any, hasWebsite: true, sector: "transport", city: "Pretoria", contact: { email: true, phone: false, whatsapp: false, instagram: false }, signals: [] });
+  assert.ok(!r.reasons.some((x) => x.startsWith("Website doesn't open")));
+  const e = _emailFor({ name: "X", domain: "x.yolasite.com", sector: "transport", city: "Pretoria", source: "search", instagram: "", audit: { checkedAt: "", url: "https://x.yolasite.com", reachable: false, status: 403 } as any, reasons: [] }, { site: "s", whatsapp: "w", optout: "o" });
+  assert.ok(!/didn't open/.test(e.text));
+});
+test("host and builder addresses are never contact emails", () => {
+  assert.equal(_cleanEmail("abuse@dorik.io"), "");
+  assert.equal(_cleanEmail("support@wix.com"), "");
+  assert.equal(_cleanEmail("info@busybodiesps.co.za"), "info@busybodiesps.co.za");
+});

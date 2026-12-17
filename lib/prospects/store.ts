@@ -189,3 +189,28 @@ export async function checkNext(n = 3): Promise<{ checked: number; shortlisted: 
   if (Math.random() < 0.05) await rpc("prospects_cleanup").catch(() => undefined);
   return { checked: ok.length, shortlisted: ok.filter((x) => x.status === "shortlisted").length, left: Math.max(0, (await count("checked_at=is.null"))) };
 }
+
+/** Re-scores every business not yet contacted from its stored check (no new site visits), after the scoring rules
+ *  change (17 Dec 2026), and drops contact emails the cleaner now refuses (e.g. a website host's abuse@ address). */
+export async function rescoreAll(): Promise<{ rescored: number; shortlisted: number; emailsDropped: number }> {
+  const rows: ProspectRow[] = await (await rest(`prospects?status=in.(checked,shortlisted)&checked_at=not.is.null&select=*&limit=1000`)).json();
+  let shortlisted = 0;
+  let emailsDropped = 0;
+  for (const p of rows) {
+    const email = cleanEmail(p.email);
+    if (p.email && !email) emailsDropped++;
+    const signals: { kind: string }[] = await (await rest(`prospect_signals?prospect_id=eq.${p.id}&select=kind`)).json();
+    const { score, reasons } = scoreProspect({
+      audit: p.website ? (p.audit as Audit | null) : null,
+      hasWebsite: !!p.website,
+      sector: p.sector,
+      city: p.city,
+      contact: { email: !!email, phone: !!p.phone, whatsapp: !!p.whatsapp, instagram: !!p.instagram },
+      signals: signals.map((s) => s.kind),
+    });
+    const status: ProspectStatus = score >= SHORTLIST_AT ? "shortlisted" : "checked";
+    if (status === "shortlisted") shortlisted++;
+    await rest(`prospects?id=eq.${p.id}`, { method: "PATCH", prefer: "return=minimal", body: JSON.stringify({ email, score, reasons, status, updated_at: new Date().toISOString() }) });
+  }
+  return { rescored: rows.length, shortlisted, emailsDropped };
+}

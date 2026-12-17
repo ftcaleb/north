@@ -61,6 +61,9 @@ export function cleanEmail(raw: string | undefined): string {
   const s = (raw || "").trim().toLowerCase().replace(/^mailto:/, "").split("?")[0];
   if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(s)) return "";
   if (/\.(png|jpe?g|gif|webp|svg)$/.test(s) || /(example|domain|email|sentry|wixpress)\./.test(s.split("@")[1])) return "";
+  // Never the website host's or builder's own addresses (17 Dec 2026: a Dorik site's "abuse@dorik.io" was picked up).
+  if (/^(abuse|postmaster|hostmaster|noreply|no-reply|donotreply|do-not-reply|dmca|privacy|legal|webmaster)@/.test(s)) return "";
+  if (/(^|\.)(dorik\.io|wix\.com|wixsite\.com|site123\.(com|me)|weebly\.com|wordpress\.(com|org)|yola\.com|yolasite\.com|godaddy\.com|squarespace\.com|webnode\.\w+|jimdo\.com|azurewebsites\.net|vercel\.app|netlify\.app)$/.test(s.split("@")[1])) return "";
   return s;
 }
 
@@ -125,4 +128,14 @@ export function parseLine(line: string): { website?: string; instagram?: string;
     if (!out.name && p.length >= 2) out.name = p.slice(0, 120);
   }
   return out.website || out.name ? out : null;
+}
+
+/** A free website-builder address instead of the business's own domain, e.g. name.wixsite.com. */
+export function freeBuilderHost(website: string | undefined): string | null {
+  try {
+    const h = new URL(website || "").hostname.toLowerCase();
+    return /\.(wixsite\.com|site123\.me|weebly\.com|wordpress\.com|blogspot\.com|yolasite\.com|webnode\.\w+|dorik\.io|jimdosite\.com|azurewebsites\.net|business\.site|za\.live)$/.test(h) ? h : null;
+  } catch {
+    return null;
+  }
 }

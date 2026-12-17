@@ -1,4 +1,5 @@
 import type { Audit } from "./types";
+import { freeBuilderHost } from "./clean.ts";
 
 /**
  * The first message to a business, written from what the site check actually found (no AI key, no templates that
@@ -27,8 +28,12 @@ function sec(s: number | undefined): string {
 export function findings(a: Audit | null, hasSite: boolean, max = 2): string[] {
   if (!hasSite || !a) return [];
   const out: string[] = [];
-  if (!a.reachable) out.push(`the site didn't open when I tried it${a.error ? ` (${a.error})` : ""}`);
-  else {
+  if (!a.reachable) {
+    // A 401/403/429 is usually a block on automated visits, not a dead site: never claim it's down.
+    if (![401, 403, 429].includes(Number(a.status))) out.push(`the site didn't open when I tried it${a.error ? ` (${a.error})` : ""}`);
+  } else {
+    const free = freeBuilderHost(a.url);
+    if (free) out.push(`it runs on a free builder address (${free}) rather than your own domain, which makes the business look smaller than it is`);
     if (a.https === false) out.push(`Chrome marks it "Not secure", because it doesn't use HTTPS`);
     if (typeof a.mobileScore === "number" && a.mobileScore < 50)
       out.push(`on a phone, Google's speed test gives it ${a.mobileScore} out of 100${a.lcpMs ? `, and the main content takes ${sec(a.lcpMs)} to show` : ""}`);

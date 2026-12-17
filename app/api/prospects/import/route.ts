@@ -1,5 +1,5 @@
 import { bearerIs } from "@/lib/prospects/auth";
-import { addProspects, checkNext } from "@/lib/prospects/store";
+import { addProspects, checkNext, rescoreAll } from "@/lib/prospects/store";
 import type { ProspectInput, SignalKind } from "@/lib/prospects/types";
 import { scrub } from "@/lib/sources/types";
 
@@ -13,6 +13,7 @@ const KINDS: SignalKind[] = ["site_check", "no_website", "tender", "job_post", "
  * The nightly finder's door (Authorization: Bearer PROSPECTS_IMPORT_SECRET). Not behind the Desk login.
  *  {prospects:[{name, website?, email?, phone?, whatsapp?, instagram?, city?, sector?, source, source_url?, signal?}]}
  *  {action:"check"}   check the next 3 waiting businesses (the finder calls this until nothing is left)
+ *  {action:"rescore"} re-score everyone not yet contacted from their stored checks (after a scoring change)
  */
 export async function POST(req: Request) {
   if (!process.env.PROSPECTS_IMPORT_SECRET) return Response.json({ ok: false, error: "PROSPECTS_IMPORT_SECRET isn't set" }, { status: 503 });
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
   }
   try {
     if (b.action === "check") return Response.json({ ok: true, ...(await checkNext(3)) });
+    if (b.action === "rescore") return Response.json({ ok: true, ...(await rescoreAll()) });
     const list: ProspectInput[] = (Array.isArray(b.prospects) ? b.prospects : []).slice(0, 100).map((p: any) => ({
       name: String(p.name || ""),
       website: String(p.website || ""),
